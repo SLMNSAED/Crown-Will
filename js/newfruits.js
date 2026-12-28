@@ -12,11 +12,13 @@ export function makeNew(K, Q) {
   const strongest = (h, r = 14) => foes(h, r).sort((a, b) => (b.K.boss ? 9 : b.K.heavy ? 5 : 0) - (a.K.boss ? 9 : a.K.heavy ? 5 : 0))[0], face = (h, f) => h.yaw = Math.atan2(f.x - h.x, f.z - h.z);
 
   // ---------------------------------------------------------------- the phoenix: the hero flies through them as the bird
+  // ground that goes on burning for some seconds
+  const scorch = (x, z, r, sec, dmg) => { K.fire.ground(x, z, r, sec); for (let t = .35; t < sec; t += .45) later(t, () => { for (const f of [...G.foes]) if (f.alive && f.state !== 'jump' && !(f.y > 1) && Math.hypot(f.x - x, f.z - z) < r + f.r * .6) { hitFoe(f, dmg, { plain: true }); if (f.alive) burn(f, dmg); } }); };
   // one flight from here to x1, z1; everybody on the way is hit once
   function flight(h, x1, z1, sec, r, dmg, o = {}) {
-    const x0 = h.x, z0 = h.z, a = Math.atan2(x1 - x0, z1 - z0), seen = new Set(); h.yaw = a; h.inv = Math.max(h.inv, sec + .2); play('dash'); fx().ring(x0, .15, z0, 3, '#7fe0ff', .35);
+    const x0 = h.x, z0 = h.z, a = Math.atan2(x1 - x0, z1 - z0), seen = new Set(); let way = 2, lx = x0, lz = z0; h.yaw = a; h.inv = Math.max(h.inv, sec + .2); play('dash'); K.fire.burst(x0, .8, z0, 14, 7, .8);
     show(new THREE.Group(), sec, (e, t, dt) => {
-      if (!dt || h.hp <= 0) return; const k = ease(t); h.x = x0 + (x1 - x0) * k; h.z = z0 + (z1 - z0) * k; h.vx = h.vz = 0; h.yaw = a; smoke(h.x, h.z, ['#3f9cff', '#7fe0ff', '#ffffff'], 2, 4, .8);
+      if (!dt || h.hp <= 0) return; const k = ease(t); h.x = x0 + (x1 - x0) * k; h.z = z0 + (z1 - z0) * k; h.vx = h.vz = 0; h.yaw = a; for (let i = 0; i < 3; i++) K.fire.flame(h.x + rnd(-.9, .9), rnd(.3, 2), h.z + rnd(-.9, .9), sin(a) * 5, rnd(.5, 2.5), cos(a) * 5, rnd(.7, 1.3), rnd(.35, .6)); if ((way += Math.hypot(h.x - lx, h.z - lz)) > 2.4) { way = 0; scorch(h.x, h.z, 1.5, 1.5, dmg * .07); } lx = h.x; lz = h.z;
       for (const f of [...G.foes]) if (f.alive && f.state !== 'jump' && !seen.has(f) && Math.hypot(f.x - h.x, f.z - h.z) < r + f.r) { seen.add(f); if (hitFoe(f, dmg, { dx: sin(a + .6), dz: cos(a + .6), knock: o.knock ?? 8, color: '#3f9cff' })) { play('hit'); fx().star(f.x, 1, f.z, 1.3, '#7fe0ff'); G.stop = Math.max(G.stop, .03); heal(o.heals || 3); if (f.alive) burn(f, dmg * .2); } }
       for (const p of G.props) if (!p.dead && Math.hypot(p.x - h.x, p.z - h.z) < r) breakProp(p);
     });
@@ -24,11 +26,11 @@ export function makeNew(K, Q) {
   const PHX = {
     ult: { time: 2.8, zoom: 1.4, up: 1.6, go(h, m) {       // four flights through the crowd, then the bird rises and burns like a blue sun
       play('special'); const c = target(h, 4); let a = h.yaw; for (let i = 0; i < 4; i++) later(.02 + i * .43, () => { const f = any(h), q = f.none ? c : f; a = i ? a + 2.45 : h.yaw; const x1 = q.x + sin(a) * 6.5, z1 = q.z + cos(a) * 5; flight(h, x1, z1, .38, 2.9, 46 * m, { knock: 3 }); heal(h.maxHp * .1); shake(.4); });
-      later(1.78, () => { flight(h, c.x, c.z, .3, 2, 10 * m); }); later(2.05, () => { K.bird?.open(1.4); play('roar'); UI.white(.15); for (let i = 0; i < 9; i++) { const b = i / 9 * TAU; pillar(c.x + sin(b) * 4.5, c.z + cos(b) * 4.5, .6, i % 2 ? '#3f9cff' : '#7fe0ff', .6, 7); } }); later(2.45, () => { pillar(h.x, h.z, 2.2, '#5fb8ff', .5); K.bird?.plume(h.x, 2, h.z, 24, 9, 1.1); heal(h.maxHp * .25); finish(h, 9.5, 88 * m, '#3f9cff', f => burn(f, 12 * m)); }); } },
+      later(1.78, () => { flight(h, c.x, c.z, .3, 2, 10 * m); }); later(1.72, () => { K.fire.sun(c.x, c.z, 2.3, .74); play('roar'); K.bird?.open(1.4); }); later(2.45, () => { UI.white(.12); K.fire.crash(c.x, c.z, 7.5); K.fire.ring(c.x, c.z, 10, 3, .7); for (let i = 0; i < 5; i++) later(.08 + i * .05, () => { const b = i / 5 * TAU; K.fire.whirl(c.x + sin(b) * 5, c.z + cos(b) * 5, .9, 5, .7); }); scorch(c.x, c.z, 4.5, 2, 5 * m); heal(h.maxHp * .25); finish(h, 9.5, 88 * m, '#3f9cff', f => { burn(f, 12 * m); if (!f.K.heavy) f.pop = .5; }, c.x, c.z); }); } },
     woke: [
       (h, m) => {                                          // Great Blue Bird: it is you
         play('special'); play('ult'); K.bird?.open(1); const n = nearest(h.x, h.z, 14), a = n ? Math.atan2(n.x - h.x, n.z - h.z) : h.yaw, x = h.x, z = h.z; flight(h, x + sin(a) * 11, z + cos(a) * 11, .5, 3, 38 * m, { heals: 5 });
-        for (let i = 1; i < 8; i++) later(i * .06, () => pillar(x + sin(a) * i * 1.5, z + cos(a) * i * 1.5, .4, i % 2 ? '#3f9cff' : '#7fe0ff', .5, 3.4)); later(.56, () => { const f = any(h), b = f.none ? a + Math.PI : Math.atan2(f.x - h.x, f.z - h.z), d = f.none ? 9 : Math.hypot(f.x - h.x, f.z - h.z) + 4.5; flight(h, h.x + sin(b) * d, h.z + cos(b) * d, .46, 3, 38 * m, { heals: 5 }); });
+        for (const i of [2.5, 6, 9.5]) later(.1 + i * .045, () => K.fire.whirl(x + sin(a) * i, z + cos(a) * i, .9, 4.4, .7)); later(.56, () => { const f = any(h), b = f.none ? a + Math.PI : Math.atan2(f.x - h.x, f.z - h.z), d = f.none ? 9 : Math.hypot(f.x - h.x, f.z - h.z) + 4.5; flight(h, h.x + sin(b) * d, h.z + cos(b) * d, .46, 3, 38 * m, { heals: 5 }); });
       },
       null,
     ],
@@ -119,5 +121,5 @@ export function makeNew(K, Q) {
   const LAND = {
     scalpel: ['#38d6d0', (x, z) => { fx().ring(x, .14, z, 1.6, '#c9f8ff', .4); cut({ x, z, K: { scale: .7 } }); }], magnet: ['#8a5ab0', (x, z) => show('scrapgear', 1.4, (o, t) => { o.position.set(x, t * 2.4, z); o.rotation.set(t * 6, t * 4, 0); o.scale.setScalar(Math.min(1, t * 5, (1 - t) * 5) + .01); })], life: ['#ff6fa5', (x, z) => grow('livetree', x, z, .6, 1.7, rnd(-.5, .5))],
   };
-  return { MOVES, MOVES2, ULTS, AWAKE, WOKE, LAND, PHX };
+  return { MOVES, MOVES2, ULTS, AWAKE, WOKE, LAND, PHX, scorch };
 }
