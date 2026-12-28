@@ -137,12 +137,12 @@ export function makeScenes({ scene, world, fx, UI, play, note, music, actor, joi
       for (const m of F.cast) if (m.go) { m.x = m.go.x1; m.z = m.go.z1; m.yaw = m.go.yaw; m.go = null; m.run = 0; } for (const k in T) if (T[k].k < 1) { T[k].k = 1; T[k].o.position.copy(T[k].to); }
       vis(A.show, true); vis(A.hide, false); for (const k in A.pose || {}) { who(k).pose = MINE[A.pose[k]] || A.pose[k]; who(k).ch.rate = 10; } for (const k in A.yaw || {}) who(k).yaw = A.yaw[k]; for (const k of A.still || []) who(k).hop = 0; for (const k of A.hop || []) who(k).hop = 1;
       for (const k in A.go || {}) { const m = who(k), [a, x, z, sec] = A.go[k]; m.go = { t: 0, sec, x0: m.x, z0: m.z, x1: AT[a] + x, z1: z, yaw: A.end?.[k] ?? A.yaw?.[k] ?? m.yaw }; if (sec < .1) { m.x = m.go.x1; m.z = z; m.go = null; } }
-      for (const k in A.thing || {}) { const q = T[k], [x, y, z] = A.thing[k]; q.from.copy(q.o.position); q.to.set(q.a + x, y, z); q.k = 0; } if (A.drop) list.push({ at: A.dropAt ?? .5, go: () => { T[A.drop].o.visible = false; } }); if (A.shake) F.shake = A.shake; if (A.snd) play(A.snd); if (A.flash) UI.white(A.flash); if (A.tune) { F.film.tune = A.tune; F.tn = 0; }
+      for (const k in A.thing || {}) { const q = T[k], [x, y, z] = A.thing[k]; q.from.copy(q.o.position); q.to.set(q.a + x, y, z); q.k = 0; } if (A.drop) list.push({ at: A.dropAt ?? .5, go: () => { T[A.drop].o.visible = false; } }); if (A.shake) F.shake = A.shake; if (A.snd) play(A.snd); if (A.flash) UI.white(A.flash); if (A.night !== undefined) { F.night = 1; UI.dark(A.night ? 90 : 0, '#080618', A.night); } if (A.tune) { F.film.tune = A.tune; F.tn = 0; }
     } }));
     return { mood: id, tune: S.tune, names: S.names, every, shots };
   }
   function next(n) { F.n = n; F.st = 0; const s = F.film.shots[n]; if (!s) return stop(); F.snap = true; s.start?.(); const m = say(s.who); UI.movie(s.who, s.text, () => { if (F && F.st > .35) next(F.n + 1); }, stop, F.film.names?.[s.who] || nameOf(s.who)); F.sec = Math.max(s.sec, s.text.length * .062 + 1.6); F.who = m; }
-  function stop() { if (!F) return; const f = F; F = null; f.cast.forEach(m => m.ch.dispose()); f.props.forEach(o => o.removeFromParent()); fx.clear(); f.done(); }
+  function stop() { if (!F) return; const f = F; F = null; if (f.night) UI.dark(0, '#080618', 0); f.cast.forEach(m => m.ch.dispose()); f.props.forEach(o => o.removeFromParent()); fx.clear(); f.done(); }
   return {
     get on() { return !!F; }, get x() { return F?.at?.[3] || 0; }, has: id => !!(OPENS[id] || FILMS[id]), get shot() { return F?.n; }, next: () => F && next(F.n + 1),
     start(id, done) { if (F) { F.done = () => {}; stop(); } music(null); F = { done, props: [], cast: [], t: 0, st: 0, shake: 0, tn: 0, tt: 1.2 }; F.film = FILMS[id] ? FILMS[id]() : open(id); next(0); },

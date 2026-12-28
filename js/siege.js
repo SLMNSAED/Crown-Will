@@ -21,7 +21,7 @@ export class Siege {
     UI.toast(voyage.boro ? 'Enemy ship! Fight it from the deck, or send Boro to the helm.' : 'Enemy ship! Fight it from the deck, or take the helm.', 4);
   }
   end() {
-    if (!this.s) return; const { G, UI, music } = this.k, s = this.s; this.s = null; s.obj.removeFromParent(); G.foes = G.foes.filter(f => f !== s.f); G.zones = []; document.body.classList.remove('siege'); UI.boss(null); for (let i = 20; i < 24; i++) UI.tag(i, null); if (G.mode === 'deck') music(G.crew.some(m => m.id === 'calavo') ? null : 'sail');
+    if (!this.s) return; const { G, UI, music } = this.k, s = this.s; this.s = null; s.obj.removeFromParent(); G.foes = G.foes.filter(f => f !== s.f); G.zones = []; document.body.classList.remove('siege'); UI.boss(null); for (let i = 20; i < 24; i++) UI.tag(i, null); if (G.mode === 'deck') music(this.k.tune());
   }
 
   update(dt, cam, W, H) {

@@ -1,3 +1,9 @@
+// The red road stones. Three are known, on three islands of the third saga. Where the three roads meet, something is still missing: a fourth stone
+export const ROAD = {
+  coral: { at: ['m', -12.3], title: 'The star', text: ['"Look for the one star that does not move, and let it stand over your left hand."', 'Red stone, Captain. This is not a story like on the grey ones. This is a ROAD.'] },
+  sweet: { at: ['m', 12.3], title: 'The current', text: ['"Follow the warm water that runs against the wind. Fish know it. Kings do not."', 'The Duchess used it to dry her cake tins. I would like to scream, but we have to be quiet.'] },
+  blossom: { at: ['v', -11.6], title: 'The wind', text: ['"When the wind smells of nothing at all, you are close."', 'The people of this island have hidden it from Onigar under laundry. For twenty years!'] },
+};
 // Plain old stones, hidden at the edge of ten islands. Vesna can read them. Together they tell one old story.
 // at: area (v village, m wilds) and how far from its middle
 export const STONES = {

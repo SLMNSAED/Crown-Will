@@ -3,8 +3,9 @@
 import * as THREE from './vendor/three.module.min.js';
 import { makeStatic } from './models.js';
 import { animate } from './anim.js';
-import { note } from './sound.js';
+import { music, loopOf } from './sound.js';
 import { Siege } from './siege.js';
+import { Hall } from './hall.js';
 import { makeChest } from './sea.js';
 
 const sin = Math.sin, cos = Math.cos, rnd = (a, b) => a + Math.random() * (b - a), wrap = a => Math.atan2(sin(a), cos(a)), V = new THREE.Vector3(), wave = (t, k, a, b) => a + (b - a) * (.5 + .5 * sin(t * k));
@@ -38,25 +39,35 @@ const ACTS = {
   eat: t => ({ torso: [.1, 0, 0], head: [wave(t, 11, -.05, .15), 0, 0], armR: [wave(t, 11, -1.35, -1.7), .5, 0], foreR: [-1.5, 0, 0], armL: [-1.0, -.3, 0], foreL: [-1.1, 0, 0] }),
   cheer: t => ({ torso: [0, sin(t * 7.6) * .2, sin(t * 3.8) * .08], armR: [-2.7, 0, -.4 + sin(t * 7.6) * .25], foreR: [-.3, 0, 0], armL: [-2.7, 0, .4 + sin(t * 7.6) * .25], foreL: [-.3, 0, 0], legR: [Math.max(0, sin(t * 7.6)) * -.6, 0, -.1], shinR: [Math.max(0, sin(t * 7.6)) * .9, 0, 0], legL: [Math.max(0, -sin(t * 7.6)) * -.6, 0, .1], shinL: [Math.max(0, -sin(t * 7.6)) * .9, 0, 0] }),
 };
-// Calavo's song (our own tune): [note, beats]
-const SONG = [[74, 1], [78, .5], [81, 1.5], [78, 1], [76, .5], [78, 1.5], [74, 1], [71, .5], [74, 1.5], [69, 3], [71, 1], [74, .5], [76, 1.5], [78, 1], [81, .5], [83, 1.5], [81, 1], [78, .5], [76, 1.5], [74, 3], [83, 1], [81, .5], [78, 1.5], [81, 1], [78, .5], [76, 1.5], [78, 1], [76, .5], [74, 1.5], [71, 1.5], [69, 1.5], [69, 1], [71, .5], [74, 1.5], [78, 1], [76, .5], [73, 1.5], [74, 4.5]];
+// Calavo's own songs (tools/music/songs.js): file, name, what he says about it
+export const TUNES = [
+  ['shanty', 'Home Is a Moving Ship', 'My oldest song. It smells a little, like me!'], ['bones', 'Dance of the Thin Man', 'I wrote it about a very thin man. No, not about me. ...A little about me.'],
+  ['lantern', 'Lanterns on the Water', 'For the friends in the fog. They always know when I play it.'], ['hats', 'Throw Your Hat Up High', 'This one is about you, Captain! You have to throw your hat now. That is the rule!'],
+];
 
 export class Aboard {
-  constructor(k) { this.k = k; this.root = new THREE.Group(); this.root.visible = false; k.scene.add(this.root); this.made = {}; this.held = []; this.siege = new Siege(k); }
+  constructor(k) { this.k = k; this.root = new THREE.Group(); this.root.visible = false; k.scene.add(this.root); this.made = {}; this.held = []; this.siege = new Siege(k); this.acts = ACTS; this.hall = new Hall(this); }
   thing(id, i, [n, x, z, ry]) { const key = id + i; if (!this.made[key]) { const g = makeStatic(n, { world: true }); g.position.set(x, 0, z); g.rotation.y = ry; this.root.add(g); this.made[key] = g; } return this.made[key]; }
   hold(ch, name, rx) { const o = makeStatic(name, { shadow: false }); if (ch.bones.weapon) o.position.copy(ch.bones.weapon.position); else o.position.y = -.24; o.rotation.x = rx; ch.bones.foreR.add(o); ch.bones.weapon?.scale.setScalar(.001); this.held.push([ch, o]); return o; }
   enter(crew, to) {
-    const { G, world, fx } = this.k; this.siege.end(); this.crew = crew; this.t = 0; this.songI = 0; this.songT = .8; this.hits = 0; this.told = null; world.aboard(to.id); fx.clear(); this.root.visible = true; for (const g of Object.values(this.made)) g.visible = false; G.props = []; G.care = {}; this.tuftWalk = true; this.next = 1.2; this.gift = null;
-    const ids = ['all', ...crew.map(m => m.id)]; for (const id of ids) (THINGS[id] || []).forEach((d, i) => { const g = this.thing(id, i, d), [n, x, z, ry, r, dx] = d; g.visible = true; for (const s of dx ? [-1, 0, 1] : [0]) G.props.push({ obj: g, x: x + cos(ry) * s * (dx || 0), z: z - sin(ry) * s * (dx || 0), r, type: n === 'dummy' ? 'dummy' : 'fix' }); });
+    const { G, world, fx } = this.k; this.siege.end(); this.crew = crew; this.t = 0; this.songT = .3; this.newTune(((this.tuneI ?? Math.floor(rnd(0, 4))) + 1) % 4, true); this.hits = 0; this.told = null; world.aboard(to.id); fx.clear(); this.root.visible = true; for (const g of Object.values(this.made)) g.visible = false; G.props = []; G.care = {}; this.tuftWalk = true; this.next = 1.2; this.gift = null;
+    if (!this.door) { this.door = makeStatic('cabindoor', { world: true }); this.door.position.set(-13.95, 0, 0); this.root.add(this.door); } this.away = false; const ids = ['all', ...crew.map(m => m.id)]; for (const id of ids) (THINGS[id] || []).forEach((d, i) => { const g = this.thing(id, i, d), [n, x, z, ry, r, dx] = d; g.visible = true; for (const s of dx ? [-1, 0, 1] : [0]) G.props.push({ obj: g, x: x + cos(ry) * s * (dx || 0), z: z - sin(ry) * s * (dx || 0), r, type: n === 'dummy' ? 'dummy' : 'fix' }); });
     this.kids = []; for (const m of crew) {
       const J = JOBS[m.id], r = m.ch.root; this.k.scene.add(r); m.J = J; m.p = 0; m.out = false; m.fly = null; m.pose = 0; m.x = J.x; m.z = J.z; m.yaw = J.yaw; r.scale.setScalar(m.C.scale); r.visible = true; if (m.id === 'mira' || m.id === 'vesna') this.hold(m.ch, 'wateringcan', 1.75); if (m.id === 'renzo') { const b = makeStatic('barbell'); this.root.add(b); this.kids.push(b); this.bar = b; m.ch.bones.weapon?.scale.setScalar(.001); }
       if (m.id === 'basil') { const l = this.hold(m.ch, 'ladle', 1.0); l.scale.setScalar(.9); }
     }
     const h = G.hero; Object.assign(h, { x: 0, z: 2.2, y: 0, vx: 0, vz: 0, yaw: Math.PI, state: 'free', inv: 0, hide: 0 }); h.ch.pose = null; h.ch.root.visible = true; h.ch.root.rotation.order = 'XYZ'; this.k.scene.add(h.ch.root); this.steam = 0;
   }
+  // ---- Calavo's songs: each one is played twice, then comes the next. With the button G you wish for another one
+  newTune(i, quiet) { this.tuneI = i; const T = TUNES[i]; this.tuneT = loopOf(T[0]) * 2; if (quiet) return; music(T[0]); this.k.UI.toast(`Calavo: ${T[2]}\n♪ ${T[1]}`, 4.5); this.k.play('pick'); }
+  get tune() { return this.crew?.some(m => m.id === 'calavo') ? TUNES[this.tuneI][0] : 'sail'; }
+  hint() {
+    if (this.siege.on || this.siege.s) return null; if (this.hall.on) return this.hall.hint(); const h = this.k.G.hero, c = this.crew.find(m => m.id === 'calavo'); if (!c || h.hp <= 0 || Math.hypot(h.x - c.x, h.z - c.z) > 2.9) return null;
+    return { label: 'Another song', go: () => this.newTune((this.tuneI + 1) % 4) };
+  }
   tools(m, on) { for (const [ch, o] of this.held) if (ch === m.ch) o.visible = on; if (m.id === 'renzo') { this.bar.visible = on; m.ch.bones.weapon?.scale.setScalar(on ? .001 : 1); } }      // barbell and ladle go away while they fight
   leave() {
-    const { G, fx, UI, voyage } = this.k; if (this.gift) { this.gift.g.removeFromParent(); if (!this.gift.done) { voyage.isle.got = true; voyage.on.loot(voyage.cleared); } this.gift = null; } this.siege.end(); this.root.visible = false; for (const [ch, o] of this.held) { o.removeFromParent(); ch.bones.weapon?.scale.setScalar(1); } this.held = []; for (const o of this.kids || []) o.removeFromParent(); for (const m of this.crew) if (m.id === 'renzo') m.ch.bones.weapon?.scale.setScalar(1);
+    const { G, fx, UI, voyage } = this.k; this.hall.leave(); if (this.gift) { this.gift.g.removeFromParent(); if (!this.gift.done) { voyage.isle.got = true; voyage.on.loot(voyage.cleared); } this.gift = null; } this.siege.end(); this.root.visible = false; for (const [ch, o] of this.held) { o.removeFromParent(); ch.bones.weapon?.scale.setScalar(1); } this.held = []; for (const o of this.kids || []) o.removeFromParent(); for (const m of this.crew) if (m.id === 'renzo') m.ch.bones.weapon?.scale.setScalar(1);
     G.props = []; G.hero.act = null; fx.clear(); for (let i = 0; i < 25; i++) UI.tag(i, null);
   }
   give(m) {
@@ -67,7 +78,7 @@ export class Aboard {
     const { fx, play } = this.k; p.shake = 1; play('hit'); fx.star(p.x, 1.2, p.z + .3, 1); fx.burst(p.x, 1.1, p.z, '#d8b878', 7, 5); const m = this.crew.find(o => o.id === 'renzo'); if (m && !m.done) { this.hits++; m.p = this.hits / 8; if (this.hits >= 8) this.give(m); }
   }
   update(dt, cam, W, H) {
-    const { G, fx, UI, play } = this.k, h = G.hero; this.t += dt; const still = Math.hypot(h.vx, h.vz) < .6 && h.state === 'free'; h.act = null;
+    if (this.hall.on) return this.hall.update(dt, cam, W, H); const { G, fx, UI, play } = this.k, h = G.hero; this.t += dt; this.cabin(cam, W, H); const still = Math.hypot(h.vx, h.vz) < .6 && h.state === 'free'; h.act = null;
     this.siege.update(dt, cam, W, H); this.secrets(dt, cam, W, H);
     for (const m of this.crew) {
       if (this.siege.man(m, dt, (a, b) => this.tools(a, b))) { animate(m.ch, dt); continue; }
@@ -83,8 +94,13 @@ export class Aboard {
     const s = this.crew.map((m, i) => ({ m, i, d: Math.hypot(h.x - m.x, h.z - m.z) })); let shown = 0; for (const { m, i, d } of s.sort((a, b) => a.d - b.d)) {      // names of the ones close to you
       V.set(m.x, 2.05 * m.C.scale + .35, m.z).project(cam); if (this.siege.on || d > 8 || shown > 3 || Math.abs(V.x) > .95) { UI.tag(i, null); continue; } shown++; const n = Math.round(m.p * 6); UI.tag(i, { x: (V.x + 1) / 2 * W, y: (1 - V.y) / 2 * H, name: `${m.C.name}: ${m.J.act}`, sub: m.done ? 'Done' : m.p > 0 ? '■'.repeat(n) + '□'.repeat(Math.max(0, 6 - n)) : m.id === 'renzo' ? 'Hit the dummy 8 times' : 'Come closer', next: !m.done && d < 2.6, dir: '' });
     }
-    const c = this.crew.find(m => m.id === 'calavo'); if (c && !this.siege.s && (this.songT -= dt) < 0) { const [n, b] = SONG[this.songI++ % SONG.length], far = Math.hypot(h.x - c.x, h.z - c.z); note(n, b * .27, .3 * Math.max(.25, 1 - far / 16)); this.songT += b * .27; fx.spark(c.x + rnd(-.3, .5), 1.6, c.z + .2, rnd(-.6, .6), 1.3, .2, ['#f7d0fa', '#ffd23c', '#9be4ff'][this.songI % 3], .11, 1.1, 1.4, 0); }
+    const c = this.crew.find(m => m.id === 'calavo'); if (c && !this.siege.s) { if ((this.songT -= dt) < 0) { this.songT = rnd(.25, .5); fx.spark(c.x + rnd(-.3, .5), 1.6, c.z + .2, rnd(-.6, .6), 1.3, .2, ['#f7d0fa', '#ffd23c', '#9be4ff'][Math.floor(rnd(0, 3))], .11, 1.1, 1.4, 0); } if ((this.tuneT -= dt) < 0) { this.newTune((this.tuneI + 1) % 4, true); music(this.tune); } }
     const at = this.k.voyage.drift(dt); if (at === 'foe') { if (!this.siege.s) this.siege.start(this.k.voyage.near()); } else if (at === 'land' && this.told !== at) { this.told = at; play('wave'); UI.toast('Land ahead! Take the helm, Captain!', 4); } UI.way(typeof at === 'number' ? `${at} m to go` : this.siege.on || this.siege.s?.sink !== undefined || this.siege.s?.away ? '' : at === 'foe' ? (this.k.voyage.near()?.beast ? 'What is that?' : 'Enemy ship ahead!') : 'Land ahead!');
+  }
+  cabin(cam, W, H) {                                       // the open door in the stern: walk in and you are in the hall
+    const { G, UI, voyage } = this.k, h = G.hero, d = Math.hypot(h.x + 13, h.z), shut = this.siege.on || !!this.siege.s || voyage.gale; if (d > 2) this.away = true;
+    V.set(-13.6, 3.75, 0).project(cam); UI.tag(23, d > 9 || shut || Math.abs(V.x) > .95 ? null : { x: Math.max(70, (V.x + 1) / 2 * W), y: Math.max(40, (1 - V.y) / 2 * H), name: 'Captain\'s hall', sub: 'Walk in', next: d < 4, dir: '' });
+    if (this.away && h.x < -12.1 && Math.abs(h.z) < 1.15 && h.state !== 'dead') { this.away = false; if (shut) UI.toast('Not now, Captain! We are needed on deck.'); else this.k.cabin(true); }
   }
   secrets(dt, cam, W, H) {                                 // lightning on deck, and the chest that the crew brings from a small island
     const { G, fx, UI, play, voyage, zone, inside, save } = this.k, h = G.hero;
