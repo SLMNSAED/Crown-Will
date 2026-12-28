@@ -118,11 +118,11 @@ export function makeWake(K, P) {
       (h, m) => { const c = target(h, 4.5); play('roar'); play('boom'); shake(1); grow('volcano', c.x, c.z, 1.35, 3.6); area(c.x, c.z, 4, 26 * m, 12); lava(c.x, c.z, 4.6, 3.4, 5 * m); for (let i = 0; i < 11; i++) later(.35 + i * .25, () => { const f = any(h), x = f.x + rnd(-1.3, 1.3), z = f.z + rnd(-1.3, 1.3), o = makeStatic('meteor', { shadow: false }); smoke(c.x, c.z, ['#ff5a1f', '#ffb52e', '#5a3a3a'], 4, 9); show(o, .6, (e, t) => { e.position.set(c.x + (x - c.x) * t, 3 + sin(t * Math.PI) * 5 - t * 3, c.z + (z - c.z) * t); e.rotation.set(t * 7, t * 5, 0); e.scale.setScalar(.5); }, () => { boom(x, z, 2.4, 17 * m, '#ff5a1f'); foes({ x, z }, 2.6).forEach(q => burn(q, 6 * m)); }); }); },
     ],
     phoenix: [
-      (h, m) => { play('special'); play('ult'); wings(h, 1); const a = h.yaw; run('bluebird', h.x - sin(a) * 3, h.z - cos(a) * 3, a, { size: 2, y: 1.5, sink: -1, v: 15, life: 1.4, wide: 3.5, deep: 2.2, dmg: 36 * m, n: 2, knock: 6, heals: 6, color: '#3f9cff', each: f => burn(f, 9 * m), trail: (x, z) => { for (let i = 0; i < 3; i++) fx().puff(x + rnd(-3, 3), rnd(.3, 2.4), z + rnd(-2, 2), 0, 2, 0, ['#3f9cff', '#7fe0ff', '#ffffff'][i], rnd(.3, .6), .6); } }); },
-      (h, m) => { play('heal'); play('ult'); wings(h, 2.4); heal(h.maxHp * .22); K.healCrew(); for (const q of [h, ...G.mates]) { pillar(q.x, q.z, .7, '#7fe0ff', .6, 6); fx().ring(q.x, .15, q.z, 3, '#3f9cff', .6); } for (let i = 0; i < 5; i++) later(i * .4, () => { play('boom'); fx().ring(h.x, .15, h.z, 7, i % 2 ? '#ffffff' : '#3f9cff', .45); area(h.x, h.z, 6.4, 13 * m, 6, f => burn(f, 8 * m)); heal(h.maxHp * .03); }); },
+      P.NEW.PHX.woke[0],
+      (h, m) => { play('heal'); play('ult'); wings(h, 2.4); K.bird?.open(1.2); heal(h.maxHp * .22); K.healCrew(); for (const q of [h, ...G.mates]) { pillar(q.x, q.z, .7, '#7fe0ff', .6, 6); fx().ring(q.x, .15, q.z, 3, '#3f9cff', .6); } for (let i = 0; i < 5; i++) later(i * .4, () => { play('boom'); fx().ring(h.x, .15, h.z, 7, i % 2 ? '#ffffff' : '#3f9cff', .45); area(h.x, h.z, 6.4, 13 * m, 6, f => burn(f, 8 * m)); heal(h.maxHp * .03); }); },
     ],
   };
-  const WULT = {}; for (const k in WOKE) { const U = P.ULTS[k]; WULT[k] = { ...U, go(h, m) { U.go(h, m * 1.15); later(U.time - .25, () => { if (h.hp > 0) WOKE[k][0](h, m); }); } }; }      // the last step of the Awakening: the ultimate ends with the awakened power
+  Object.assign(WOKE, P.NEW.WOKE); const WULT = {}; for (const k in WOKE) { const U = P.ULTS[k]; WULT[k] = { ...U, go(h, m) { U.go(h, m * 1.15); later(U.time - .25, () => { if (h.hp > 0) WOKE[k][0](h, m); }); } }; }      // the last step of the Awakening: the ultimate ends with the awakened power
 
   // ---------------------------------------------------------------- the land obeys you: colour under your feet, and things of your fruit come out of the ground
   const disc = new THREE.CircleGeometry(1, 40).rotateX(-Math.PI / 2);
@@ -132,6 +132,7 @@ export function makeWake(K, P) {
     shadow: ['#1a1030', (x, z) => smoke(x, z, ['#1a1030', '#5b3fa8'], 4, 2, .8)], soul: ['#2fbf94', (x, z) => show('ghost', 1.5, (o, t) => { o.position.set(x, t * 1.8, z); o.rotation.y = t * 4; o.scale.setScalar(.7 * Math.min(1, t * 5, (1 - t) * 5) + .01); })], magma: ['#ff5a1f', (x, z) => grow('volcano', x, z, .32, 1.6)], phoenix: ['#3f9cff', (x, z) => pillar(x, z, .3, '#5fb8ff', .5, 2.6)], beast: ['#c98d52', (x, z) => { grow('boulder', x, z, .4, .9); fx().dust(x, z, 4, 4, '#f3e2b0'); }],
     quake: ['#f3e2b0', (x, z) => grow('crack', x, z, .7, 1.3)], dragon: ['#ff4a2b', (x, z) => pillar(x, z, .35, '#ff4a2b', .5, 3.4)], rubber: ['#ffffff', (x, z) => { for (let i = 0; i < 3; i++) fx().puff(x, .3, z, rnd(-1, 1), rnd(1, 3), rnd(-1, 1), i ? '#ffffff' : '#ffd9ec', rnd(.3, .6), .8); }],
   };
+  Object.assign(LAND, P.NEW.LAND);
   function ground(h, k) { const L = LAND[k]; if (L) for (let i = 0; i < 5; i++) { const a = rnd(0, TAU), r = rnd(2.4, 6.4); later(i * .12, () => { if (h.drive === 5) L[1](h.x + sin(a) * r, h.z + cos(a) * r); }); } }
   function carpet(h, k, sec) { const o = new THREE.Mesh(disc, new THREE.MeshBasicMaterial({ color: LAND[k][0], transparent: true, opacity: .3, depthWrite: false })); let s = 0; show(o, sec, (e, t, dt) => { s += ((h.drive === 5 ? 7.2 : 0) - s) * (1 - Math.exp(-(dt || 0) * 6)); e.position.set(h.x, .055, h.z); e.scale.setScalar(s + .01); }, () => o.material.dispose()); }
 

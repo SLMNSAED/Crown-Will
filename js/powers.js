@@ -3,6 +3,7 @@
 import * as THREE from './vendor/three.module.min.js';
 import { makeStatic, makeChar } from './models.js';
 import { animate, animState } from './anim.js';
+import { makeNew } from './newfruits.js';
 
 export function makePowers(K) {
   const { G, play, rnd, hitFoe, area, line, show, hand, stretch, blast, field, later, burn, freeze, heal, nearest, crescentMesh, slam, ray, pillar, breakProp, UI } = K, TAU = Math.PI * 2, sin = Math.sin, cos = Math.cos;
@@ -21,7 +22,7 @@ export function makePowers(K) {
   const spikes = (x, z, size = 1) => { grow('icespikes', x, z, size, 1.1); fx().burst(x, .6, z, '#c9f7ff', 8, 6); };
   const lava = (x, z, r, sec, dmg) => { fx().disc(x, z, r, sec, '#ff5a1f'); for (let i = 0; i < sec / .4; i++) later(i * .4, () => { smoke(x + rnd(-r, r) * .5, z + rnd(-r, r) * .5, ['#ff5a1f', '#ffb52e', '#5a3a3a'], 3); for (const f of [...G.foes]) if (ups(f) && Math.hypot(f.x - x, f.z - z) < r + f.r) { hitFoe(f, dmg, { plain: true }); if (f.alive) burn(f, dmg); } }); };
   const boom = (x, z, r, dmg, color = '#ffb52e') => { play('boom'); shake(.45); fx().ring(x, .15, z, r + .5, color, .4); fx().star(x, 1, z, r * .6, color); smoke(x, z, ['#5a5566', color, '#ffffff'], 7); area(x, z, r, dmg, 9); };
-  const wings = (h, sec) => show('wings', sec, (o, t) => { const k = Math.min(1, t * 8) * Math.min(1, (1 - t) * 8), f = .75 + .25 * sin(t * sec * 16); o.position.set(h.x, h.y + 1.25 * h.big, h.z); o.rotation.y = h.yaw; o.scale.set(1.25 * k * f + .01, 1.25 * k + .01, 1.25 * k + .01); });
+  const wings = (h, sec) => show('wings', sec, (o, t) => { o.visible = !h.bird;      /* the bird has its own */ const k = Math.min(1, t * 8) * Math.min(1, (1 - t) * 8), f = .75 + .25 * sin(t * sec * 16); o.position.set(h.x, h.y + 1.25 * h.big, h.z); o.rotation.y = h.yaw; o.scale.set(1.25 * k * f + .01, 1.25 * k + .01, 1.25 * k + .01); });
   const clone = (x, z, sec, size = 1, [c1, c2] = ['#3a2a78', '#2a1560']) => {      // a shadow of the hero that fights on its own
     const ch = animState(makeChar('hero')); ch.mat.color.set(c1); ch.mat.emissive.set(c2); const hat = makeStatic('strawhat', { shadow: false }); hat.position.y = .27; ch.bones.head.add(hat); const c = { x, z, yaw: 0 };
     show(ch.root, sec, (o, t, dt) => { o.position.set(c.x, 0, c.z); o.rotation.y = c.yaw; o.scale.setScalar(size * Math.min(1, t * 9, (1 - t) * 9) + .01); if (dt) animate(ch, dt); }, () => ch.dispose()); c.ch = ch; return c;
@@ -104,9 +105,7 @@ export function makePowers(K) {
     magma: { time: 2.6, zoom: 1.35, go(h, m) {             // burning rocks rain and leave lava behind
       play('roar'); for (let i = 0; i < 13; i++) later(.1 + i * .13, () => { const f = any(h), x = f.x + rnd(-1.5, 1.5), z = f.z + rnd(-1.5, 1.5); fall('meteor', x, z, 1 + rnd(0, .5), .4, 13, 4); later(.4, () => { boom(x, z, 2.7, 23 * m, '#ff5a1f'); if (i % 3 === 0) lava(x, z, 2.2, 3, 5 * m); foes({ x, z }, 3).forEach(o => burn(o, 7 * m)); }); });
       later(2.2, () => { pillar(h.x, h.z, 2.4, '#ff6a1f', .5); finish(h, 9, 66 * m, '#ff5a1f', f => burn(f, 12 * m)); }); } },
-    phoenix: { time: 2.6, zoom: 1.3, up: 2, go(h, m) {     // you fly through them on burning wings, and every wound closes
-      wings(h, 2.4); play('special'); const c = target(h, 4); for (let i = 0; i < 4; i++) later(.1 + i * .45, () => { const a = h.yaw + 2.3, x0 = h.x, z0 = h.z, x1 = c.x + sin(a) * 6, z1 = c.z + cos(a) * 6; h.yaw = Math.atan2(x1 - x0, z1 - z0); h.ch.pose = 'dash'; play('dash'); play('boom'); for (let j = 0; j < 9; j++) later(j * .036, () => { const t = (j + 1) / 9; h.x = x0 + (x1 - x0) * t; h.z = z0 + (z1 - z0) * t; smoke(h.x, h.z, ['#3f9cff', '#7fe0ff', '#ffffff'], 4, 4); area(h.x, h.z, 2.6, 5.5 * m, 1, f => burn(f, 7 * m)); }); heal(h.maxHp * .14); });
-      later(2.1, () => { heal(h.maxHp * .2); finish(h, 9.5, 88 * m, '#3f9cff', f => burn(f, 12 * m)); }); } },
+
   };
 
   // ---------------------------------------------------------------- only in the Awakening: press F again
@@ -128,7 +127,8 @@ export function makePowers(K) {
     light(h, m) { for (let i = 0; i < 7; i++) later(i * .16, () => { const f = any(h), a = Math.atan2(f.x - h.x, f.z - h.z), s = sin(a), c = cos(a); h.yaw = a; play('zap'); ray(h.x + s, h.z + c, a, 17, .9, '#ffe14a', .26); for (const o of foes(h, 18)) { const dx = o.x - h.x, dz = o.z - h.z; if (dx * s + dz * c > 0 && Math.abs(dx * c - dz * s) < 1.2 + o.r) hitFoe(o, 27 * m, { dx: s, dz: c, knock: 4, color: '#ffe14a' }); } }); },
     gravity(h, m) { play('roar'); shake(.8); const l = foes(h, 16); for (const f of l) { fx().disc(f.x, f.z, 1.6, .55, '#7a4fd8'); if (!f.K.heavy) f.pop = .55; hold(f, .7); } later(.55, () => { play('boom'); for (const f of l) if (f.alive) { fx().ring(f.x, .15, f.z, 3, '#9a6bff', .35); hitFoe(f, 68 * m, { knock: 0, color: '#9a6bff' }); hold(f, 1.8); } }); },
     magma(h, m) { play('roar'); shake(.8); lava(h.x, h.z, 8.5, 5, 9 * m); area(h.x, h.z, 8.5, 26 * m, 5); for (let i = 0; i < 6; i++) later(i * .7, () => { const f = any(h); pillar(f.x, f.z, .9, '#ff6a1f', .4, 6); boom(f.x, f.z, 2.2, 20 * m, '#ff6a1f'); }); },
-    phoenix(h, m) { play('ult'); wings(h, 2.5); heal(h.maxHp * .4); h.inv = Math.max(h.inv, 1.4); for (let i = 0; i < 3; i++) later(i * .3, () => { play('boom'); fx().ring(h.x, .15, h.z, 8 + i, i % 2 ? '#ffffff' : '#3f9cff', .5); area(h.x, h.z, 7.5, 24 * m, 8, f => burn(f, 9 * m)); }); },
+    phoenix(h, m) { play('ult'); wings(h, 2.5); K.bird?.open(1.5); K.bird?.plume(h.x, 1.6, h.z, 20, 8, 1); heal(h.maxHp * .4); h.inv = Math.max(h.inv, 1.4); for (let i = 0; i < 3; i++) later(i * .3, () => { play('boom'); fx().ring(h.x, .15, h.z, 8 + i, i % 2 ? '#ffffff' : '#3f9cff', .5); area(h.x, h.z, 7.5, 24 * m, 8, f => burn(f, 9 * m)); }); },
   };
-  return { MOVES, MOVES2, ULTS, AWAKE, kit: { hold, foes, target, any, finish, grow, fall, orb, shot, cres, smoke, spikes, lava, boom, wings, clone, shake } };
+  const kit = { hold, foes, target, any, finish, grow, fall, orb, shot, cres, smoke, spikes, lava, boom, wings, clone, shake }, NEW = makeNew(K, kit); Object.assign(MOVES, NEW.MOVES); Object.assign(MOVES2, NEW.MOVES2); Object.assign(ULTS, NEW.ULTS, { phoenix: NEW.PHX.ult }); Object.assign(AWAKE, NEW.AWAKE);
+  return { MOVES, MOVES2, ULTS, AWAKE, NEW, kit };
 }
