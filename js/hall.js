@@ -76,7 +76,7 @@ export class Hall {
   }
   leave() {                                                // back on deck, or away from the ship
     if (!this.on) return; const { G, fx, UI, world } = this.k, h = G.hero; this.on = G.room = false; this.wake(); this.root.visible = false; fx.clear(); for (let i = 0; i < 25; i++) UI.tag(i, null); world.room(false); G.props = this.deck; h.act = null; this.meat?.removeFromParent();
-    for (const m of this.a.crew) { this.mugs[m.id]?.removeFromParent(); const w = m.ch.bones.weapon; if (w && SPOT[m.id].mug) w.scale.setScalar(1); m.ch.pose = null; m.ch.root.position.y = 0; this.a.tools(m, true); if (G.care[m.J.key]) m.done = true; } this.mugs = {}; this.a.root.visible = true; Object.assign(h, { x: -10.6, z: .3, yaw: Math.PI / 2, vx: 0, vz: 0, y: 0 }); UI.hall(false);
+    for (const m of this.a.crew) { this.mugs[m.id]?.removeFromParent(); const w = m.ch.bones.weapon; if (w && SPOT[m.id].mug) w.scale.setScalar(1); m.ch.pose = null; Object.assign(m, { x: m.J.x, z: m.J.z, yaw: m.J.yaw });      /* everybody goes back to their own work on deck */ m.ch.root.position.set(m.x, 0, m.z); m.ch.root.rotation.y = m.yaw; this.a.tools(m, true); if (G.care[m.J.key]) m.done = true; } this.mugs = {}; this.a.root.visible = true; Object.assign(h, { x: -10.6, z: .3, yaw: Math.PI / 2, vx: 0, vz: 0, y: 0 }); UI.hall(false);
   }
   hint() {                                                 // wish for a song at the stage: the party song, then the four songs of Calavo
     const h = this.k.G.hero; if (this.nap > 0 || this.speaker || !this.a.crew.some(m => m.id === 'calavo') || Math.hypot(h.x - STAGE[0], h.z - STAGE[1]) > 3.9) return null;
