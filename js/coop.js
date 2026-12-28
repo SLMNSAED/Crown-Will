@@ -11,7 +11,8 @@ import { makeLink, WHY, SEATS } from './link.js';
 import { makeBracket } from './bracket.js';
 
 const LIFE = 560, HIT = 85, BURST = 130, PAUSE = 30, SUDDEN = 45;      // a duel: how many points of damage a whole life is, the most that one blow and that one second can take, and how long somebody may pause
-const V = 6, FX = ['ring', 'disc', 'lane', 'arc', 'star', 'bolt', 'burst', 'dust', 'num', 'slice', 'shock', 'shatter', 'crater', 'slabs', 'surge', 'maelstrom'], LOUD = new Set(['haki1', 'haki2', 'haki3', 'hakiUp', 'sense', 'boom', 'heavy', 'roar', 'ult', 'zap', 'shot', 'special', 'dash', 'hit', 'swing', 'bump']), DOWN = 9, HELP = 3;      // seconds until you stand up by yourself; how many times faster with your friend at your side
+const ANSWER = 1.1, BUSY = ['dead', 'ult', 'shadow', 'slam', 'clash', 'titan', 'impact'];      // the Crown Will of a friend in a duel: so long you can answer it with your own; and when a clash can not begin
+const V = 7, FX = ['ring', 'disc', 'lane', 'arc', 'star', 'bolt', 'burst', 'dust', 'num', 'slice', 'shock', 'shatter', 'crater', 'slabs', 'surge', 'maelstrom'], LOUD = new Set(['haki1', 'haki2', 'haki3', 'hakiUp', 'sense', 'boom', 'heavy', 'roar', 'ult', 'zap', 'shot', 'special', 'dash', 'hit', 'swing', 'bump']), DOWN = 9, HELP = 3;      // seconds until you stand up by yourself; how many times faster with your friend at your side
 const r2 = v => typeof v === 'number' ? Math.round(v * 100) / 100 : v, wrap = a => Math.atan2(Math.sin(a), Math.cos(a)), num = (v, a, b) => Math.max(a, Math.min(b, +v || 0));
 
 export function makeCoop(K) {
@@ -64,7 +65,8 @@ export function makeCoop(K) {
       if (m.t === 'cup') { showing = m; return board(); } if (m.t === 'open') { showing = null; if (!busy) roomNow(); return; }
     } else {
       if (m.t === 'ready') { if (!prep) link.send({ t: 'now' }, id); else if (crew.has(id)) { prep.there.add(id); both(); } return; }
-      if (m.t === 'in') { const p = crew.get(id); if (!live || D || !p) return link.send({ t: 'end', n: 0, score: 0, win: 0 }, id); p.in = true; p.to = []; return link.send({ t: 'kinds', n: G.foes.filter(f => f.nid).map(f => [f.nid, f.from, Math.round(f.maxHp)]), r: G.bout && shown === G.bout.n ? roundNow() : undefined }, id); }      // this friend has begun to fight: from now on it gets everything if (m.t === 'free') return free(id); if (m.t === 'hp') { if (cup) { cup.hp[id] = [num(m.v, 0, 100) | 0, num(m.w, 0, 9) | 0]; spread(); } return; }
+      if (m.t === 'in') { const p = crew.get(id); if (!live || D || !p) return link.send({ t: 'end', n: 0, score: 0, win: 0 }, id); p.in = true; p.to = []; return link.send({ t: 'kinds', n: G.foes.filter(f => f.nid).map(f => [f.nid, f.from, Math.round(f.maxHp)]), r: G.bout && shown === G.bout.n ? roundNow() : undefined }, id); }      // this friend has begun to fight: from now on it gets everything
+      if (m.t === 'free') return free(id); if (m.t === 'hp') { if (cup) { cup.hp[id] = [num(m.v, 0, 100) | 0, num(m.w, 0, 9) | 0]; spread(); } return; }
       if (m.t === 'result') { const N = cup?.B.now; if (N && cup.sent && m.k === cup.B.log.length && [N.a, N.b].includes(id) && cup.B.win(m.win)) after(); return; }
       if (m.t === 'chapter') { const p = who(id); if (p) { p.c = num(m.c, 0, 99) | 0; tellRoom(); } return; }
     }
@@ -78,7 +80,7 @@ export function makeCoop(K) {
     if (m.g) show(m.g, id); for (const e of m.ev || []) event(e, id);
   }
   function event([k, ...a], id) {
-    if (D) { if (k === 'look') return K.look(...a); if (a[0] !== D.r || D.dead || D.done) return; if (k === 'duel') wound(num(a[1], 0, 400), num(a[2], -1, 1), num(a[3], -1, 1)); else if (k === 'hold') hold(num(a[1], 0, 9)); return; }
+    if (D) { if (k === 'look') return K.look(...a); if (a[0] !== D.r || D.dead || D.done) return; if (k === 'duel') wound(num(a[1], 0, 400), num(a[2], -1, 1), num(a[3], -1, 1)); else if (k === 'hold') hold(num(a[1], 0, 9)); else crowns(k, a); return; }
     const f = G.foes.find(o => o.nid === a[0]); if (k === 'form') { if (!host && f?.puppet && f.alive && !f.form) K.transform(f); return; }
     if (k === 'hurt') K.hurtHero(num(a[0], 0, 500), num(a[1], -50, 50), num(a[2], -50, 50)); else if (k === 'press') K.pressed(num(a[0], 0, 500), +a[1], +a[2]); else if (k === 'up') stand(); else if (k === 'look') return K.look(...a);
     if (!host || !f || !f.alive) return; const p = crew.get(id), m = mateOf(id); if (!p) return; const ally = { net: id, id: p.fruit, C: { name: p.name, color: '#ffd23c' }, x: m?.x ?? f.x, z: m?.z ?? f.z };
@@ -210,10 +212,10 @@ export function makeCoop(K) {
   function rival() {                                          // the other hero stands in front of me as the "captain" of this fight
     if (D.f && G.foes.includes(D.f)) return; const h = G.hero; K.spawn({ model: pal.suit, name: pal.name, sub: '', color: K.color(pal.fruit), moves: [], hp: 1, scale: 1, r: .45, coins: 0, speed: 7 }); const f = D.f = G.foes.at(-1); f.ch.dispose(); f.ch = K.body(pal.suit); f.ch.armed = false; Object.assign(f, { puppet: true, state: 'move', y: 0, x: -5 * D.side, z: 1, w: {}, coat: 0, coatMax: 0, hp: 100, maxHp: 100, title: pal.name }); G.boss = f; K.bossBar(); place(); UI.banner(D.final ? 'THE FINAL' : 'DUEL', `First to ${D.need} win${D.need > 1 ? 's' : ''}. Every blow counts the same, whoever is further in the story`); K.play0('roar'); K.music('boss');
   }
-  function place() { const h = G.hero; K.rested(h); h.x = 5 * D.side; h.z = 1; h.yaw = -D.side * Math.PI / 2; h.ult = 30; h.inv = 1.8; h.ch.body.rotation.x = 0; D.dead = D.done = false; D.guard = D.sum = D.time = 0; D.heal = .08; }
+  function place() { const h = G.hero; K.rested(h); h.x = 5 * D.side; h.z = 1; h.yaw = -D.side * Math.PI / 2; h.ult = 30; h.inv = 1.8; h.ch.body.rotation.x = 0; D.dead = D.done = false; D.guard = D.sum = D.time = D.sent = 0; D.inc = null; K.clash().stop(); D.heal = .08; }
   function fight(raw, paused) {
     if (G.bout.over) return; if (paused) { if ((D.pause += raw) > PAUSE) { K.unpause(); report(pal?.id); say({ t: 'walk' }, pal?.id); over(false); } return; } if ((D.quiet += raw) > PAUSE + 8) return over(true);
-    D.heal = Math.min(.08, D.heal + raw * .006); for (const k of ['guard', 'holdT', 'burnT']) D[k] -= raw; if ((D.sumT -= raw) < 0) { D.sumT = 1; D.sum = 0; } const h = G.hero; if (!D.done && D.time < SUDDEN && (D.time += raw) >= SUDDEN) { UI.banner('SUDDEN DEATH', 'From now on every blow hurts more'); K.play0('roar'); } else D.time += D.time < SUDDEN ? 0 : raw; if (G.mode === 'play' && h.hp <= 0 && !D.dead && !D.done) { D.dead = true; say({ t: 'ko', r: D.r }, pal.id); }
+    D.heal = Math.min(.08, D.heal + raw * .006); for (const k of ['guard', 'holdT', 'burnT']) D[k] -= raw; if (D.sent > 0) D.sent -= raw; if (D.inc && (D.inc.t -= raw) <= 0) { const { u } = D.inc, h = G.hero, f = D.f, was = h.hp, d = Math.hypot(h.x - f.x, h.z - f.z) || 1; D.inc = null; if (!D.done && !D.dead) wound(u, (h.x - f.x) / d, (h.z - f.z) / d); out.ev.push(['crowned', D.r, Math.max(0, Math.round(was - h.hp))]); } if ((D.sumT -= raw) < 0) { D.sumT = 1; D.sum = 0; } const h = G.hero; if (!D.done && D.time < SUDDEN && (D.time += raw) >= SUDDEN) { UI.banner('SUDDEN DEATH', 'From now on every blow hurts more'); K.play0('roar'); } else D.time += D.time < SUDDEN ? 0 : raw; if (G.mode === 'play' && h.hp <= 0 && !D.dead && !D.done) { D.dead = true; say({ t: 'ko', r: D.r }, pal.id); }
     if ((D.hpT -= raw) < 0) { D.hpT = 1; const v = Math.round(100 * Math.max(0, h.hp) / h.maxHp); if (host) { if (cup) { cup.hp.h = [v, D.won]; if (cup.n > 2) spread(); } } else link.send({ t: 'hp', v, w: D.won }); }
     if (D.wait > 0 && (D.wait -= raw) <= 0) { if (D.won >= D.need || D.lost >= D.need) { if (D.won >= D.need) report(me); return over(D.won >= D.need); } D.r++; G.bout.n = D.r; place(); if (D.f) { D.f.alive = true; D.f.hp = D.f.maxHp; } UI.banner(`ROUND ${D.r}`, 'Fight!'); K.play0('roar'); K.music('boss'); }
   }
@@ -233,13 +235,24 @@ export function makeCoop(K) {
     quiet(() => { fx.num(f.x, top + .9, f.z, Math.max(1, Math.round(u * f.maxHp / life())), crit ? 'crit' : plain ? 'burn' : ''); if (!plain) { fx.star(f.x - dx * .3, top, f.z - dz * .3, crit ? 1.7 : 1.05, c); fx.burst(f.x, top, f.z, c, 6, 8); } });
     if (!plain) { G.combo++; G.comboT = 2.2; G.best = Math.max(G.best || 0, G.combo); const h = G.hero; if (h.state !== 'ult') h.ult = Math.min(100, h.ult + (melee ? 2.4 : 1)); } return true;
   }
-  function wound(u, dx, dz) {                                 // a blow on me. After one that shakes me I stand firm for a moment, so nobody can be held forever
-    const h = G.hero, more = 1 + Math.max(0, D.time - SUDDEN) / 10; u = Math.min(u * more, HIT * more, BURST * more - D.sum); if (u <= 0 || h.inv > 0 || h.hp <= 0) return; const hard = u > 24 && D.guard <= 0; if (K.hurtHero(u * (D.guard > 0 ? .8 : 1) * h.maxHp / life(), dx, dz, hard ? 'hard' : 'soft') && !h.revived) { D.sum += u; h.inv = .05; h.ult = Math.min(100, h.ult + u * .12); if (hard) D.guard = 1; }
+  function wound(u, dx, dz, sure) {                                 // a blow on me. After one that shakes me I stand firm for a moment, so nobody can be held forever
+    const h = G.hero, more = 1 + Math.max(0, D.time - SUDDEN) / 10; u = Math.min(u * more, HIT * more, BURST * more - D.sum); if (u <= 0 || h.inv > 0 || h.hp <= 0) return; const hard = u > 24 && D.guard <= 0; if (K.hurtHero(u * (D.guard > 0 ? .8 : 1) * h.maxHp / life(), dx, dz, sure ? 'sure' : hard ? 'hard' : 'soft') && !h.revived) { D.sum += u; h.inv = .05; h.ult = Math.min(100, h.ult + u * .12); if (hard) D.guard = 1; }
   }
+  // Crown Will against Crown Will. 'crown' = theirs is coming (I count the blow myself when I do not answer in time), 'clash' = they answer mine, 'crowned' = mine has come down on them, 'unclash' = they can not right now.
+  // Both at the same moment: each gets 'crown' while its own is still on the way, so on both sides the clash begins
+  function crowns(k, [, x, u]) {
+    const h = G.hero, f = D.f; if (!f) return; if (k === 'unclash') { D.sent = 0; return K.clash().stop(); }
+    if (k === 'crowned') { D.sent = 0; if (x > 0) { f.flash = .1; quiet(() => { fx.num(f.x, 2.2, f.z, Math.round(num(x, 0, 1e4)), 'crit'); fx.star(f.x, 1.3, f.z, 1.7, '#ff3b5e'); }); } return; }
+    if (k === 'clash' || (k === 'crown' && D.sent > 0)) { if (D.done || D.dead || h.hp <= 0 || BUSY.includes(h.state)) { D.sent = 0; out.ev.push(['unclash', D.r]); return; } return meet(num(x, 0, 40)); }
+    if (k !== 'crown') return; D.inc = { t: ANSWER, x: num(x, 0, 40), u: num(u, 0, HIT) }; if (K.can().crown && h.will <= 0) UI.banner('THEIR CROWN WILL!', 'Answer with your own Crown Will now!');
+  }
+  function meet(power) { const h = G.hero; D.sent = 0; D.inc = null; h.act = null; h.will = K.willCd() * .6; D.guard = 0; UI.unbanner(); quiet(() => K.clash().start(D.f, true, power, u => { D.guard = D.sum = 0; wound(u, h.x - D.f.x, h.z - D.f.z, true); })); }
   function hold(t) { const h = G.hero; if (D.holdT > 0 || h.inv > 0 || h.hp <= 0 || ['ult', 'impact', 'titan'].includes(h.state)) return; D.holdT = 6; h.state = 'hurt'; h.t = -Math.min(.7, t * .3); h.ch.pose = 'hurt'; D.guard = 1.4; fx.num(h.x, 2.3, h.z, 'HELD!', 'skill'); }
   function leave() { if (link.on) link.send({ t: 'bye' }); live = busy = false; crew.clear(); pal = prep = ending = D = cup = wait_ = showing = null; list_ = []; code = ''; clear(); link.shut(); }
   return {
     get on() { return live; }, get pal() { return pal; }, get host() { return host; }, get level() { return level; }, get duel() { return D; }, get cup() { return cup; }, healing(n, max) { if (!D || !live) return n; if (D.time > SUDDEN || D.done) return 0; n = Math.min(n, D.heal * max); D.heal -= n / max; return n; /* in a duel only a little healing, and none in the sudden death */ },
+    quiet, answer() { if (!D?.inc || !live || D.done || D.dead || !D.f) return false; const x = D.inc.x; out.ev.push(['clash', D.r, r2(K.clash().mine(G.hero))]); meet(x); return true; },      // my Crown Will while theirs is coming: the two meet
+    crown(f) { if (D.done || D.dead) return; D.sent = 4; out.ev.push(['crown', D.r, r2(K.clash().mine(G.hero)), r2(Math.min(HIT, (f.hp + 1) / K.base()))]); },
     get list() { return list_; }, get busy() { return busy; }, journey, tournament,
     has(f, k, t) { if (D && live && !D.done) { if (k === 'freeze') out.ev.push(['hold', D.r, r2(t)]); else if (k === 'burn' && D.burnT <= 0) { D.burnT = 1.2; out.ev.push(['duel', D.r, r2(Math.min(14, t * 1.2 / K.base())), 0, 0]); } } else if (live) out.ev.push([k, f.nid, t]); }, get link() { return link; }, get ghosts() { return ghosts.size; }, sound(n) { if (live && !mute && LOUD.has(n)) out.s.add(n); }, tick, mate, foe, hit, fallen, start, leave, up: stand,
     async open() { leave(); host = true; me = 'h'; UI.room({ busy: 'Opening a room...' }); try { code = await link.host(); list_ = [person('h', card0('hi'))]; roomNow(); } catch (e) { if (e.type !== 'stop') UI.room({ say: WHY[e.type] || WHY.network }); } },

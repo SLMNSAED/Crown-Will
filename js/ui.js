@@ -178,6 +178,7 @@ export const UI = {
     $('combo').className = G.combo > 2 ? 'on' : ''; if (G.combo > 2 && $('comboN').textContent !== String(G.combo)) { $('comboN').textContent = G.combo; const c = $('comboN'); c.style.animation = 'none'; c.offsetWidth; c.style.animation = ''; }
   },
   boss(name, k, coat = 0, w = {}) { $('boss').className = name ? 'on' : ''; if (name) { $('bossCoat').style.transform = `scaleX(${coat})`; const t = ['iron', 'sense', 'crown'].filter(x => w[x]).map(x => `<em style="background:${A.WILLS[x].color}">${A.WILLS[x].name}</em>`).join(''); if (this.bossT !== name + t) { this.bossT = name + t; $('bossName').innerHTML = name + t; } $('bossFill').style.transform = `scaleX(${Math.max(0, k)})`; } },
+  unbanner() { $('banner').className = $('cutin').className = ''; },
   banner(a, b) { const e = $('banner'); clearTimeout(bannerT); e.className = ''; e.offsetWidth; $('banA').textContent = a; $('banB').textContent = b; e.className = 'on'; bannerT = setTimeout(() => e.className = '', 1900); },
   // the room for friends: {} = open or join; list = who is here, me = my place in it, host = I choose what we play
   // the invitation: a link that opens the game with the code already typed in; inside another page (a game site) or on this computer only, it is the code
