@@ -1,7 +1,7 @@
 // Breaking ships by hand. Renzo cuts, Basil jumps over and kicks, Pip shoots, all by themselves when an enemy ship is near.
 // With Boro at the helm the captain is free too: blows that reach the other ship, a jump on board, and one attack of all together.
 import * as THREE from './vendor/three.module.min.js';
-import { makeStatic } from './models.js';
+import { makeStatic, rubberArm, rubberFist } from './models.js';
 
 const W = new THREE.Vector3(), H = new THREE.Vector3(), rnd = (a, b) => a + Math.random() * (b - a), wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 const NEAR = 34, SEE = 58, JUMP = 6, AIR = .5, STAY = .3;      // reach of the blows, how far a target is kept, seconds between two jumps, time in the air, time on the other deck
@@ -64,7 +64,7 @@ export class Raid {
   }
   shoot(p, f, kind, n, color) {
     const v = this.v, a = this.at(p), T = kind === 'arm' ? .3 : kind === 'berry' ? .6 : .34, s = { p, f, kind, n, color, t: 0, T, x: a.x, y: a.y + 1, z: a.z }; let o = null;
-    if (kind === 'arm') { o = new THREE.Group(); const arm = makeStatic('rubberarm', { shadow: false }), fist = makeStatic('fist', { shadow: false }); o.add(arm, fist); fist.scale.setScalar(4); s.arm = arm; s.fist = fist; }
+    if (kind === 'arm') { o = new THREE.Group(); const arm = rubberArm(), fist = makeStatic(rubberFist(), { shadow: false }); o.add(arm, fist); fist.scale.setScalar(4); s.arm = arm; s.fist = fist; }
     else if (kind === 'fist') { o = makeStatic('fist', { shadow: false }); o.scale.setScalar(3.6); } else if (kind === 'berry') { o = makeStatic('bullet', { shadow: false }); o.scale.setScalar(2.4); v.play('shot'); }
     else { const yaw = Math.atan2(f.x - a.x, f.z - a.z); s.arcs = (kind === 'claw' ? [-1.1, 0, 1.1] : [0]).map(d => ({ d, o: v.fx.arc(a.x, a.y + 1 + d, a.z, yaw, kind === 'claw' ? 3.2 : 4.4, color, { tilt: kind === 'claw' ? .3 : p.me && p.n % 2 ? -.6 : .6, life: T + .06 }) })); }
     if (o) { v.scene.add(o); s.obj = o; } this.shots.push(s);

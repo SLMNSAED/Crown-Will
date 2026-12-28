@@ -6,7 +6,7 @@ import { makeStatic } from './models.js';
 import { animate } from './anim.js';
 import { makeLink, WHY } from './link.js';
 
-const V = 1, RATE = .05, FX = ['ring', 'disc', 'lane', 'arc', 'star', 'bolt', 'burst', 'dust', 'num'], LOUD = new Set(['haki1', 'haki2', 'haki3', 'hakiUp', 'sense', 'boom', 'heavy', 'roar', 'ult', 'zap', 'shot', 'special', 'dash', 'hit', 'swing', 'bump']), DOWN = 9, HELP = 3;      // seconds until you stand up by yourself; how many times faster with your friend at your side
+const V = 2, RATE = .05, FX = ['ring', 'disc', 'lane', 'arc', 'star', 'bolt', 'burst', 'dust', 'num', 'slice', 'shock', 'shatter', 'crater', 'slabs'], LOUD = new Set(['haki1', 'haki2', 'haki3', 'hakiUp', 'sense', 'boom', 'heavy', 'roar', 'ult', 'zap', 'shot', 'special', 'dash', 'hit', 'swing', 'bump']), DOWN = 9, HELP = 3;      // seconds until you stand up by yourself; how many times faster with your friend at your side
 const r2 = v => typeof v === 'number' ? Math.round(v * 100) / 100 : v, wrap = a => Math.atan2(Math.sin(a), Math.cos(a)), num = (v, a, b) => Math.max(a, Math.min(b, +v || 0));
 
 export function makeCoop(K) {

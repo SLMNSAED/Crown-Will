@@ -4,33 +4,44 @@ import * as THREE from './vendor/three.module.min.js';
 
 const TAU = Math.PI * 2, sin = Math.sin, cos = Math.cos, rnd = (a, b) => a + Math.random() * (b - a), clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v)), r2 = v => Math.round(v * 100) / 100;
 // k = how much fire is left at this point: the edge is dark blue, the heart is white
-const PAINT = `vec3 paint(float k){return k>.70?vec3(.82,.97,1.):k>.46?vec3(.10,.60,1.):k>.20?vec3(.012,.19,1.):vec3(.006,.045,.62);}`;
+const PAINT = `uniform vec3 c0,c1,c2,c3;vec3 paint(float k){return k>.70?c0:k>.46?c1:k>.20?c2:c3;}`;
+// The same fire in the colours of every element: heart, bright, deep, edge. drop = it flies as drops or clouds, not as tongues; rise = how much it climbs (water falls); thick = how dark and dense the edge is
+export const ELEMENTS = {
+  blue: [[.82, .97, 1], [.10, .60, 1], [.012, .19, 1], [.006, .045, .62]], red: [[1, .90, .52], [1, .44, .03], [.88, .075, .008], [.26, .008, .003]], lava: [[1, .80, .22], [1, .22, .008], [.36, .02, .004], [.035, .008, .008]],
+  soul: [[.86, 1, .93], [.13, .84, .50], [.008, .33, .19], [.002, .07, .06]], dark: [[.50, .30, 1], [.085, .022, .27], [.018, .007, .065], [.003, .001, .012]], gold: [[1, 1, .88], [1, .80, .16], [1, .43, .015], [.45, .15, .004]],
+  pink: [[1, .90, .94], [1, .33, .56], [.76, .05, .22], [.26, .005, .07]], violet: [[1, .88, 1], [.52, .22, .95], [.16, .04, .48], [.03, .008, .14]], cyan: [[.93, 1, 1], [.18, .86, .88], [.01, .38, .52], [.003, .09, .17]], haki: [[1, .22, .12], [.05, .003, .01], [.46, .008, .03], [.018, .001, .004]],
+  leaf: [[.92, 1, .55], [.25, .72, .13], [.035, .33, .06], [.008, .10, .03]], steam: [[1, 1, 1], [1, .86, .90], [.95, .52, .66], [.62, .20, .36]],
+  water: Object.assign([[.94, 1, 1], [.24, .72, 1], [.018, .30, .88], [.004, .08, .42]], { drop: 1, rise: -17, drag: .9, up: 2.2 }), sand: Object.assign([[1, .92, .70], [.80, .55, .22], [.50, .28, .09], [.24, .12, .04]], { drop: .6, rise: 1.2, drag: 3.4 }), frost: Object.assign([[1, 1, 1], [.58, .92, 1], [.15, .60, .95], [.04, .26, .62]], { drop: .5, rise: .8, drag: 3.6 }),
+};
+export const BALL = new THREE.IcosahedronGeometry(1, 3);
 
-export function makeBlueFire({ G, scene, low, fx, tell }) {
-  const N = low ? 150 : 300, time = { value: 0 }, much = low ? .55 : 1;
+export function makeBlueFire({ G, scene, low, fx, tell, pal = 'blue' }) {
+  const N = low ? (pal === 'blue' ? 150 : 130) : pal === 'blue' ? 300 : 240, time = { value: 0 }, much = low ? .55 : 1, E = ELEMENTS[pal], INK = Object.fromEntries(E.map((c, i) => ['c' + i, { value: new THREE.Vector3(...c) }])); INK.dr = { value: E.drop || 0 };
   // ---------------------------------------------------------------- flames: flat tongues that turn to the camera and lean the way they fly
   const quad = new THREE.InstancedBufferGeometry(), pos = new Float32Array(N * 3), vel = new Float32Array(N * 3), dat = new Float32Array(N * 3);
   quad.setAttribute('position', new THREE.Float32BufferAttribute([-1, 0, 0, 1, 0, 0, 1, 1, 0, -1, 1, 0], 3)); quad.setIndex([0, 1, 2, 0, 2, 3]); quad.instanceCount = N;
   const A = [['at', pos], ['go', vel], ['dat', dat]].map(([n, a]) => { const b = new THREE.InstancedBufferAttribute(a, 3).setUsage(THREE.DynamicDrawUsage); quad.setAttribute(n, b); return b; });
-  const mat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { t: time },
+  const mat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { t: time, ...INK },
     vertexShader: `attribute vec3 at,go,dat;varying vec2 u;varying vec2 d;void main(){u=vec2(position.x,position.y);d=dat.xy;vec4 c=viewMatrix*vec4(at,1.);vec2 w=(viewMatrix*vec4(go,0.)).xy;float s=length(w);vec2 y=normalize(w+vec2(0.,.9)),x=vec2(y.y,-y.x);
       float L=dat.z*(1.7+min(1.5,s*.13));c.xy+=x*position.x*dat.z*.62+y*(position.y-.25)*L;gl_Position=dat.z<.001?vec4(2.,2.,2.,1.):projectionMatrix*c;}`,
-    fragmentShader: `varying vec2 u;varying vec2 d;uniform float t;${PAINT}void main(){float y=u.y,x=u.x+(sin(y*7.-t*15.+d.y*9.)*.22+sin(y*13.-t*23.+d.y*5.)*.10)*y;
+    fragmentShader: `varying vec2 u;varying vec2 d;uniform float t,dr;${PAINT}void main(){if(dr>.1){vec2 q=vec2(u.x*1.05,(u.y-.5)*(1.4+dr*.7));float r=length(q)+.16*(1.3-dr)*sin(atan(q.y,q.x)*5.+d.y*9.+t*3.),k=(1.-r)*1.25-d.x*d.x*.8;if(k<.04)discard;gl_FragColor=vec4(paint(k+.16*u.y),dr>.9?.92:min(.86,.25+k*1.3));
+      #include <colorspace_fragment>
+      return;}float y=u.y,x=u.x+(sin(y*7.-t*15.+d.y*9.)*.22+sin(y*13.-t*23.+d.y*5.)*.10)*y;
       float w=pow(max(0.,1.-y),.7)*smoothstep(-.02,.24,y);float n=sin(x*8.+d.y*7.)*sin(y*9.-t*12.+d.y*4.);float k=(1.-abs(x)/(w+.001))*(1.-y*.45)-d.x*d.x*.85+n*.10;if(w<.02||k<.03)discard;
       gl_FragColor=vec4(paint(k*(1.12-d.x*.55)),k>.17?.95:.72);\n#include <colorspace_fragment>\n}` });
   const mesh = new THREE.Mesh(quad, mat); mesh.frustumCulled = false; mesh.renderOrder = 6; scene.add(mesh);
   const P = Array.from({ length: N }, () => ({ life: 0 })); let pi = 0, busy = 0;
-  function flame(x, y, z, vx, vy, vz, size = .5, life = .5, rise = 5, drag = 2.6) { const p = P[pi]; pi = (pi + 1) % N; p.x = x; p.y = y; p.z = z; p.vx = vx; p.vy = vy; p.vz = vz; p.size = size; p.life = p.max = life; p.rise = rise; p.drag = drag; p.seed = Math.random() * 6; busy = 1; }
+  function flame(x, y, z, vx, vy, vz, size = .5, life = .5, rise = 5, drag = 2.6) { if (E.rise !== undefined) { rise = E.rise; drag = E.drag; if (E.up) vy += rnd(.3, 1) * E.up; } const p = P[pi]; pi = (pi + 1) % N; p.x = x; p.y = y; p.z = z; p.vx = vx; p.vy = vy; p.vz = vz; p.size = size; p.life = p.max = life; p.rise = rise; p.drag = drag; p.seed = Math.random() * 6; busy = 1; }
 
   // ---------------------------------------------------------------- walls and whirls of fire (an open tube), burning ground, the blue sun
-  const tube = new THREE.CylinderGeometry(1, 1, 1, low ? 24 : 40, 6, true).translate(0, .5, 0), flat = new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2), ball = new THREE.IcosahedronGeometry(1, 3);
-  const make = (geo, n, vertex, frag, order) => Array.from({ length: n }, () => { const m = new THREE.Mesh(geo, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { t: time, a: { value: 0 }, n: { value: 3 }, s: { value: 0 } }, vertexShader: vertex, fragmentShader: `uniform float t,a,n,s;${PAINT}${frag}` })); m.visible = false; m.frustumCulled = false; m.renderOrder = order; scene.add(m); return { m, life: 0 }; });
-  const tubes = make(tube, low ? 8 : 14, `uniform float t,a,n,s;varying vec2 u;void main(){u=uv;vec3 p=position;float w=n>5.?1.:.62+.55*pow(1.-p.y,3.)+.16*sin(p.y*7.-t*11.+s);p.xz*=w;gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);}`,
+  const tube = new THREE.CylinderGeometry(1, 1, 1, low ? 24 : 40, 6, true).translate(0, .5, 0), flat = new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2), ball = BALL;
+  const make = (geo, n, vertex, frag, order) => Array.from({ length: n }, () => { const m = new THREE.Mesh(geo, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { t: time, a: { value: 0 }, n: { value: 3 }, s: { value: 0 }, ...INK }, vertexShader: vertex, fragmentShader: `uniform float t,a,n,s;${PAINT}${frag}` })); m.visible = false; m.frustumCulled = false; m.renderOrder = order; scene.add(m); return { m, life: 0 }; });
+  const tubes = make(tube, pal === 'blue' ? low ? 8 : 14 : low ? 6 : 10, `uniform float t,a,n,s;varying vec2 u;void main(){u=uv;vec3 p=position;float w=n>5.?1.:.62+.55*pow(1.-p.y,3.)+.16*sin(p.y*7.-t*11.+s);p.xz*=w;gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);}`,
     `varying vec2 u;void main(){float x=u.x*6.2832;float f=sin(x*n+u.y*4.-t*9.+s)*.5+sin(x*(n*2.+1.)-u.y*7.-t*17.+s*2.)*.3+sin(x*(n*3.+2.)+t*13.)*.2;float k=1.-u.y*(1.05-f*.45)-a*a*1.05+f*.10;if(k<.05)discard;gl_FragColor=vec4(paint(k*.86),k>.2?.88:.6);\n#include <colorspace_fragment>\n}`, 5);
   const grounds = make(flat, low ? 6 : 12, 'varying vec2 u;void main(){u=uv*2.-1.;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
     `varying vec2 u;void main(){float d=length(u),g=atan(u.y,u.x);float f=sin(g*5.+d*7.-t*5.+s)*.5+sin(g*9.-d*11.-t*8.+s)*.3;float k=1.-d*(1.12-f*.22)-a*a*a;if(k<.02)discard;gl_FragColor=vec4(paint(k*.62+f*.10),.20+.42*k);\n#include <colorspace_fragment>\n}`, 1);
-  const suns = make(ball, 1, 'varying vec3 q;varying float e;uniform float t;void main(){q=position;vec3 p=position*(1.+.07*sin(position.y*9.+t*13.)+.05*sin(position.x*13.-t*17.));vec3 m=normalize(normalMatrix*normal);e=abs(m.z);gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);}',
-    `varying vec3 q;varying float e;void main(){float f=sin(q.x*7.+t*6.)*sin(q.y*8.-t*7.)*sin(q.z*7.+t*5.);float k=e*.85+f*.45;gl_FragColor=vec4(paint(k),e<.3?.7:1.);\n#include <colorspace_fragment>\n}`, 5);
+  const SUN = ['varying vec3 q;varying float e;uniform float t;void main(){q=position;vec3 p=position*(1.+.07*sin(position.y*9.+t*13.)+.05*sin(position.x*13.-t*17.));vec3 m=normalize(normalMatrix*normal);e=abs(m.z);gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);}',
+    `varying vec3 q;varying float e;void main(){float f=sin(q.x*7.+t*6.)*sin(q.y*8.-t*7.)*sin(q.z*7.+t*5.);float k=e*.85+f*.45;gl_FragColor=vec4(paint(k),e<.3?.7:1.);\n#include <colorspace_fragment>\n}`], suns = make(ball, 1, ...SUN, 5), BALLMAT = new THREE.ShaderMaterial({ transparent: true, uniforms: { t: time, ...INK }, vertexShader: SUN[0], fragmentShader: `uniform float t;${PAINT}${SUN[1]}` }); BALLMAT.color = new THREE.Color(...E[1]);
   const jobs = [];
   const put = (pool, life, n, each) => { let o = pool[0]; for (const q of pool) { if (q.life <= 0) { o = q; break; } if (q.life < o.life) o = q; } o.life = o.max = life; o.each = each; o.m.visible = true; const U = o.m.material.uniforms; U.n.value = n; U.s.value = Math.random() * 6; U.a.value = 0; each(o.m, 0); return o; };
   const job = (sec, fn) => { if (jobs.length < 40) jobs.push({ t: 0, sec, fn, n: 0 }); }, some = (j, dt, rate) => { j.n += dt * rate * much; const k = Math.floor(j.n); j.n -= k; return Math.min(k, 14); };
@@ -59,7 +70,13 @@ export function makeBlueFire({ G, scene, low, fx, tell }) {
     warm(x, z, sec = 1) { KIND.whirl(x, z, .85, 3, sec); },
   };
   const api = {
-    flame, get busy() { return busy; },
+    flame, get busy() { return busy; }, pal,
+    // a burning ball that can be thrown: the shot moves it, the tongues around it come from trail()
+    ball(r = 1) { const m = new THREE.Mesh(BALL, BALLMAT); m.scale.setScalar(r); return m; },
+    // what flies leaves this behind; n = how many a second
+    trail(x, y, z, vx, vz, size = .6, n = 60, dt = .016, wide = .3) { for (let i = (n * much * dt + Math.random()) | 0; i > 0; i--) flame(x + rnd(-wide, wide), y + rnd(-wide, wide), z + rnd(-wide, wide), vx * rnd(.1, .4), rnd(-.4, 1.2), vz * rnd(.1, .4), size * rnd(.6, 1.2), rnd(.25, .5), 4, 2.5); },
+    // streams that are drawn from one place to another (strength, breath, light)
+    pull(x, y, z, X, Y, Z, n = 10, sec = .5, size = .5) { for (let i = Math.round(n * much); i > 0; i--) { const l = sec * rnd(.7, 1.1), a = x + rnd(-.6, .6), b = y + rnd(-.5, .7), c = z + rnd(-.6, .6); flame(a, b, c, (X - a) / l, (Y - b) / l, (Z - c) / l, size * rnd(.6, 1.2), l, 0, .01); } },
     // what a friend sends
     ghost(kind, ...a) { if (Object.hasOwn(KIND, kind)) KIND[kind](...a.slice(0, 8).map(v => clamp(+v || 0, -200, 200))); },
 
@@ -77,6 +94,13 @@ export function makeBlueFire({ G, scene, low, fx, tell }) {
     },
     clear() { jobs.length = 0; for (const p of P) p.life = 0; dat.fill(0); A[2].needsUpdate = true; busy = 0; mesh.visible = false; for (const pool of [tubes, grounds, suns]) for (const o of pool) { o.life = 0; o.m.visible = false; } },
   };
-  for (const k in KIND) api[k] = (...a) => { tell(k, ...a.map(r2)); KIND[k](...a); };
+  for (const k in KIND) api[k] = (...a) => { tell(pal, k, ...a.map(r2)); KIND[k](...a); };
   return api;
+}
+
+// ---------------------------------------------------------------- one fire for every element, made when it is needed for the first time
+const BY_COLOR = { '#ff6a2b': 'red', '#ffd23c': 'red', '#ff8a2b': 'red', '#ff8a3a': 'red', '#ffb52e': 'red', '#ff4a2b': 'red', '#ff8a1f': 'red', '#ffc531': 'red', '#ff5a1f': 'lava', '#ff6a1f': 'lava', '#2aa8f0': 'water', '#9be4ff': 'water', '#4fc25a': 'leaf', '#ff8fc8': 'pink', '#ff6fa5': 'pink', '#e0b050': 'sand', '#e8c878': 'sand', '#e0b868': 'sand', '#e8c04a': 'sand', '#ffb066': 'sand', '#9beaff': 'frost', '#5fd4f5': 'frost', '#ffe14a': 'gold', '#f2c400': 'gold', '#fff27a': 'violet', '#7a4fd8': 'violet', '#9a6bff': 'violet', '#8a5cff': 'violet', '#b06ae0': 'violet', '#7ff0c8': 'soul', '#2fbf94': 'soul', '#3f9cff': 'blue', '#5fb0ff': 'blue', '#38d6d0': 'cyan', '#c8204a': 'haki', '#ff3b5e': 'haki', '#ff8ad8': 'steam', '#ff8a9a': 'steam', '#3a2a6e': 'dark', '#5b3fa8': 'dark' };
+export function makeFires(K) {
+  const all = {}, get = pal => all[pal] ||= makeBlueFire({ ...K, pal });
+  return { get, of: (color, shadow) => get(shadow && /^#(8a5cff|9a6bff|7a4fd8)$/i.test(color) ? 'dark' : BY_COLOR[String(color).toLowerCase()] || 'steam'), update(dt) { for (const k in all) all[k].update(dt); }, clear() { for (const k in all) all[k].clear(); }, ghost(pal, kind, ...a) { if (Object.hasOwn(ELEMENTS, pal)) get(pal).ghost(kind, ...a); }, get made() { return Object.keys(all); } };
 }

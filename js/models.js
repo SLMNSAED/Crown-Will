@@ -162,6 +162,19 @@ export function makeHalves(name) {
   return HALVES[name].map(h => { const o = new THREE.Group(); o.add(new THREE.Mesh(h, worldToon), new THREE.Mesh(h, worldLine)); return o; });
 }
 
+// Iron Will: black over the blade of a weapon (the points of that bone from z = from on), and over stretched rubber arms and their fists
+export const IRON = { on: () => false };
+export const rubberArm = () => { const o = makeStatic('rubberarm', { shadow: false }); if (IRON.on()) o.add(makeStatic('ironarm', { shadow: false })); return o; }, rubberFist = () => IRON.on() ? 'ironfist' : 'fist';
+const BLADES = {};
+export function makeBlade(name, bone, from, mat, line) {
+  const rig = rigOf(name), id = name + bone, g = new THREE.Group(); if (!(id in BLADES)) {
+    const b = rig.bones.findIndex(o => o.name === bone), G = rig.geo, I = G.index.array, si = G.attributes.skinIndex, P = G.attributes.position, O = G.attributes.onormal, pos = [], nor = [], on = [], w = rig.bones[b]?.w;
+    if (b >= 0) for (let i = 0; i < G.userData.solid; i += 3) { const t = [I[i], I[i + 1], I[i + 2]]; if (t.some(v => si.getX(v) !== b || P.getZ(v) - w.z < from - .09) || Math.max(...t.map(v => P.getZ(v) - w.z)) < from + .05) continue; for (const v of t) { pos.push(P.getX(v) - w.x, P.getY(v) - w.y, P.getZ(v) - w.z); nor.push(G.attributes.normal.getX(v), G.attributes.normal.getY(v), G.attributes.normal.getZ(v)); on.push(O.getX(v), O.getY(v), O.getZ(v)); } }
+    BLADES[id] = pos.length ? [.004, .017].map(d => { const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.Float32BufferAttribute(pos.map((v, i) => v + on[i] * d), 3)); q.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); return q; }) : null;
+  }
+  if (BLADES[id]) g.add(new THREE.Mesh(BLADES[id][0], mat), new THREE.Mesh(BLADES[id][1], line)); return g;
+}
+
 export function makeChar(name) {
   const rig = rigOf(name), bones = {}, list = [], root = new THREE.Group(), body = new THREE.Group();
   root.add(body);

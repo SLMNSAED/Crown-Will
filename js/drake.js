@@ -6,7 +6,7 @@ import { makeStatic } from './models.js';
 const N = 17, GAP = .66, TAU = Math.PI * 2, sin = Math.sin, cos = Math.cos, clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v)), rnd = (a, b) => a + Math.random() * (b - a), wrap = a => Math.atan2(sin(a), cos(a));
 const thick = i => i < 3 ? .66 + i * .11 : i < 10 ? 1 : 1 - (i - 9) / (N - 9) * .74;      // thin neck, strong middle, thin tail
 
-export function makeDrake({ G, scene, fx, play, low, tell }) {
+export function makeDrake({ G, scene, fx, play, low, tell, fires }) {
   let told = 0;
   let root = null, head, jaw, tail, rings, legs, K = 0, size = 1, yaw = 0, pitch = 0, open = 0, blow = 0, bite = 0, time = 0, minis = [];
   const P = Array.from({ length: N + 1 }, () => new THREE.Vector3()), Q = P.map(() => new THREE.Vector3()), H = new THREE.Vector3(), T = new THREE.Vector3(), M = new THREE.Vector3();
@@ -54,7 +54,7 @@ export function makeDrake({ G, scene, fx, play, low, tell }) {
     // fire out of the mouth
     flame(n = 3, wide = .2, v = 26) { if (Math.abs(time - told) > .09) { told = time; tell('fire', ...[M.x, M.y, M.z, yaw, wide, v].map(q => Math.round(q * 100) / 100)); } this.gust(M, yaw, n, wide, v); },
     ghost(x, y, z, a, wide, v) { this.gust({ x, y, z }, a, low ? 7 : 12, wide, v); },      // the fire of a friend
-    gust(M, yaw, n, wide, v) { for (let i = 0; i < n; i++) { const b = yaw + rnd(-wide, wide), q = rnd(.3, 1.1), s = q * v, o = rnd(0, .9); fx.puff(M.x + sin(b) * o, M.y, M.z + cos(b) * o, sin(b) * s, -M.y * rnd(.8, 1.8), cos(b) * s, q < .55 ? '#ffd23c' : Math.random() < .5 ? '#ff8a2b' : '#ff4a2b', .3 + q * rnd(.35, .8), rnd(.35, .6)); } },      // bright and thin at the mouth, red and wide at the end
+    gust(M, yaw, n, wide, v) { const F = fires('red'); for (let i = 0; i < n; i++) { const b = yaw + rnd(-wide, wide), q = rnd(.45, 1.1), s = q * v * 1.25, o = rnd(0, .9); F.flame(M.x + sin(b) * o, M.y, M.z + cos(b) * o, sin(b) * s, -M.y * rnd(1, 2.2), cos(b) * s, .45 + q * rnd(.4, .9), rnd(.32, .56), 5, 2.4); } },      // real tongues of fire: thin at the mouth, wide and licking at the end
     // a smaller dragon made of fire, as something that flies: its body winds while it goes
     mini(s = .6) { const g = new THREE.Group(), l = [part('wyrmhead'), ...Array.from({ length: 8 }, () => part('wyrmbody')), part('wyrmtail')]; l.forEach((o, i) => { o.scale.setScalar(s * (i ? i > 8 ? .5 : 1 - i * .07 : 1.1)); g.add(o); }); const j = part('wyrmjaw'); j.position.set(0, -.13, .12); j.rotation.x = .7; l[0].add(j); const m = { g, l, s, t: rnd(0, 6), fresh: true }; wave(m, 0); minis.push(m); return g; },
   };

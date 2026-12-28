@@ -26,6 +26,8 @@ const BANK = {
   swing: () => hiss('bandpass', 1400 + Math.random() * 600, 4200, .13, .35, 0, 1.6),
   hit: () => { hiss('highpass', 2500, 900, .08, .4); tone('square', 260, 70, .1, .3); tone('triangle', 1800, 900, .12, .12); },
   heavy: () => { hiss('lowpass', 2600, 200, .22, .7); tone('sine', 170, 42, .28, .8); },
+  clang: () => { const k = .85 + Math.random() * .4; tone('square', 410 * k, 395 * k, .22, .12); tone('triangle', 1130 * k, 1090 * k, .42, .22); tone('triangle', 1730 * k, 1700 * k, .3, .12); hiss('highpass', 4200, 1500, .07, .35); tone('sine', 150, 55, .14, .5); },      // iron on iron
+  stomp: () => { tone('sine', 95, 34, .2, .5); hiss('lowpass', 700, 120, .14, .3); },
   dash: () => { hiss('bandpass', 700, 2600, .2, .32, 0, .8); hiss('lowpass', 900, 300, .12, .22, .19); },
   bump: () => { hiss('lowpass', 1500, 200, .14, .5); tone('sine', 130, 60, .16, .5); },
   special: () => { hiss('bandpass', 900, 6000, .35, .5); tone('sawtooth', 320, 1400, .25, .13); },
