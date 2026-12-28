@@ -1,0 +1,90 @@
+// The past of the crew: for each of the nine a small film (written like films.js) and a fight in which you play them, long before they met you.
+import { OPENS } from './films.js';
+const L = 1.57, B = 3.14, K = .62;                           // K = a child
+export const PAST = {
+  renzo: { title: 'Two swords', isle: 'cove', squad: 'pirate', boss: ['brute', 'Toll Taker Karg', ['charge', 'leap'], '#d0506e'], go: 'Two swords. One for you, one for him.', end: 'The dojo stood that night. In the morning old Master Oto put the second sword into Renzo\'s hand. "It was always for the one who comes back." Years later Barlo stole it. The rest you know.' },
+  mira: { title: 'The price of a village', isle: 'reef', squad: 'fish', boss: ['reef_l', 'Tax Shark', ['charge', 'whirl'], '#4fd0a8'], go: 'One map, and then run.', end: 'She got the map. Then she got caught, and stayed eight more years. But the map was already sewn into her coat, and nobody ever found it.' },
+  pip: { title: 'A hero of one battle', isle: 'meadow', squad: 'pirate', boss: ['brute', 'Big Bertram', ['leap', 'charge'], '#d9a441'], go: 'Knees, please stop shaking.', end: 'In the morning Pip told everybody that a thousand pirates had come. Everybody laughed. There had been nine. But nobody asked why the windmill had a new hole, and Pip never told.' },
+  basil: { title: 'The last bread', isle: 'quay', squad: 'pirate', boss: ['quay_r', 'The Hungry Bailiff', ['charge', 'whirl'], '#ff6a4a'], go: 'Hands are for cooking. So: feet.', end: 'Old Madam Rosmarin gave him her pan. "You never hit anybody with it, do you hear?" He never did. He has two good legs for that.' },
+  tuft: { title: 'The doctor who did not laugh', isle: 'frost', squad: 'pirate', boss: ['brute', 'Fur Hunter Grim', ['leap', 'charge'], '#7fe3ff'], go: 'This hat is staying on this head!', end: 'Doctor Wendel lived three more winters. On the door of his hut there is still a sign, written with very small paws: "The doctor is in. Both of them."' },
+  vesna: { title: 'The burning library', isle: 'dune', squad: 'navy', boss: ['court_l', 'Book Burner Quill', ['volley', 'charge'], '#5aa8e0'], go: 'Forty books. I can carry forty.', end: 'She carried out forty-one. The last one was a cook book, taken by mistake in the smoke. It is the only one she has read more than ten times.' },
+  gantry: { title: 'The ship that did not float', isle: 'harbor', squad: 'pirate', boss: ['harbor_r', 'Foreman Clamp', ['whirl', 'leap'], '#ff8a2b'], go: 'Nobody breaks what I have built!', end: 'The little ship sank after four minutes. His teacher Tomasa clapped anyway. "Four minutes! My first one sank on land!" He has built every ship since then for her.' },
+  calavo: { title: 'The song with no ending', isle: 'grave', squad: 'ghoul', boss: ['grave_l', 'The Silent Conductor', ['volley', 'whirl'], '#7dffb0'], go: 'One more song, my friends. Together!', end: 'The fog took his whole band that night. He plays the last song for them every evening and always stops one note too early. "They still owe me that one," he says.' },
+  boro: { title: 'The net', isle: 'coral', squad: 'pirate', boss: ['brute', 'Netmaster Hode', ['charge', 'leap'], '#7fc4ff'], go: 'Slowly. The sea is on my side.', end: 'The human child from that net wrote him a letter every year. That is why Boro learned to read your language. And why he did not close his door when you came.' },
+};
+const F = {
+  renzo: { names: { folk_d: 'Master Oto', brute: 'Toll Taker Karg' }, tune: 'slow', cast: { renzo: ['v', -1, 3, L, K], folk_d: ['v', 1.6, 2.6, -L], grunt: ['m', -7, 1, -L], brute: ['m', -5, 2, -L] }, shots: [
+    ['log', 'Many years ago. In a small dojo by the sea, a boy hits the same post for the thousandth time today.', ['fly']],
+    ['renzo', 'One thousand! Master Oto, I am stronger than yesterday! Give me the second sword!', ['on', 'renzo', -.4], { pose: { renzo: 'slash3b' } }],
+    ['folk_d', 'One sword protects the one who holds it, little one. The second is for somebody else. Do you have somebody?', ['on', 'folk_d', .4]],
+    ['renzo', '...I have you.', ['on', 'renzo', -.4], { pose: { renzo: null } }],
+    ['brute', 'Old man! The road past your school costs money now! Or the school does!', ['at', 'v', 13, 2.4, 11, 13, 1.4, 2], { tune: 'march', go: { grunt: ['v', 9, 1, 3], brute: ['v', 11, 2, 3] }, pose: { folk_d: 'cower' }, shake: .15 }],
+    ['log', 'Ten years later they came back, and there were many more of them. This time the boy was not a boy any more.', ['low', 'brute']],
+  ] },
+  mira: { names: { folk_f: 'Grandmother', fish_c: 'Tax Shark' }, tune: 'slow', cast: { mira: ['v', -.5, 3, .2, K], folk_f: ['v', 1.4, 2.6, -.5], fish_a: ['v', 10, 1, -L], fish_c: ['v', 12, 2, -L] }, shots: [
+    ['log', 'A village on a reef. A girl draws the sea on everything: on paper, on doors, on the cat.', ['fly']],
+    ['mira', 'Look, grandmother! This is our island. And here, this is EVERYTHING ELSE.', ['on', 'mira', .3], { hop: ['mira'] }],
+    ['folk_f', 'There is a lot of empty space on it, my heart.', ['on', 'folk_f', -.3]],
+    ['mira', 'I know! Somebody has to go there!', ['on', 'mira', .3], { still: ['mira'] }],
+    ['fish_c', 'Nice maps. From today they belong to Moray. And so does the one who draws them.', ['low', 'fish_c'], { pose: { mira: 'cower', folk_f: 'cower' }, shake: .15 }],
+    ['log', 'Six years later. Night. A shadow with a staff climbs through the window of the map room.', ['wide', 'v', 3], { hide: ['folk_f'] }],
+  ] },
+  pip: { names: { folk_b: 'Mother', brute: 'Big Bertram' }, tune: 'sea', cast: { pip: ['v', -1, 3, .2, K], folk_b: ['v', 1.2, 2.6, -.4], grunt: ['m', -8, 1, -L], brute: ['m', -6, 2.4, -L] }, shots: [
+    ['log', 'Windmill Hill, long ago. A small boy waits at the harbour every day. His father is out at sea.', ['fly']],
+    ['pip', 'Is there a ship today, mother? I am sure it is today!', ['on', 'pip', .3], { hop: ['pip'] }],
+    ['folk_b', 'Tell me what kind of ship, Pip. Tell me again.', ['on', 'folk_b', -.3], { pose: { folk_b: 'sit' } }],
+    ['pip', 'A huge one! With a hundred cannons! And he beat a sea monster, and he is bringing you medicine!', ['on', 'pip', .3], { pose: { pip: 'wave' } }],
+    ['log', 'It was not true. But she smiled. So he told her a new one every day, until the last day.', ['wide', 'v', 0], { still: ['pip'], pose: { pip: 'sit' } }],
+    ['brute', 'A village with no guards. Lads, this will be easy.', ['low', 'brute'], { tune: 'march', hide: ['folk_b'] }],
+  ] },
+  basil: { names: { folk_f: 'Madam Rosmarin', quay_r: 'The Hungry Bailiff' }, tune: 'slow', cast: { basil: ['v', -1.2, 3, L, K], folk_f: ['v', 1.2, 2.6, -L], quay_r: ['v', 12, 1, -L], grunt: ['v', 13.6, 2.4, -L] }, shots: [
+    ['log', 'A bad winter in Lantern Quay. No fish for five weeks. A thin boy stands in front of the last kitchen.', ['fly']],
+    ['folk_f', 'I have one bread left. Come in. It is not a bread if you eat it alone.', ['on', 'folk_f', .4]],
+    ['basil', 'I can not pay for that.', ['on', 'basil', -.4]],
+    ['folk_f', 'Then pay later. One day somebody hungry stands in front of YOUR kitchen. That is the bill.', ['on', 'folk_f', .4]],
+    ['basil', '...I will pay it a thousand times.', ['on', 'basil', -.4], { pose: { basil: 'hat' } }],
+    ['quay_r', 'Food in there? In this town all food belongs to us!', ['low', 'quay_r'], { tune: 'march', pose: { folk_f: 'cower' }, shake: .15 }],
+  ] },
+  tuft: { names: { folk_d: 'Doctor Wendel', brute: 'Fur Hunter Grim' }, tune: 'slow', cast: { tuft: ['v', 0, 3, .2, .5], folk_a: ['v', -5, 1, L], folk_e: ['v', 5, 1, -L], folk_d: ['m', -9, 2, -L], brute: ['m', -5, 1, -L] }, shots: [
+    ['log', 'Frostbell in the snow. A little red panda ate a strange fruit. Since that day it can talk, and nobody wants to listen.', ['fly']],
+    ['folk_a', 'It speaks! A monster! Get it out of here!', ['on', 'folk_a', -.3], { pose: { tuft: 'cower', folk_a: 'aim' } }],
+    ['tuft', 'I only wanted to ask if I can play too...', ['on', 'tuft', .2]],
+    ['folk_d', 'Your paw is bleeding. Sit. I am Wendel, the doctor. Does it hurt when I do this?', ['at', 'v', 1, 1.4, 7, .6, .9, 3], { go: { folk_d: ['v', 1.4, 3, 3] }, end: { folk_d: -L }, hide: ['folk_a', 'folk_e'] }],
+    ['tuft', 'You are not... laughing?', ['at', 'v', -1.5, 1.1, 5.2, 0, .75, 3], { pose: { tuft: null }, yaw: { tuft: L } }],
+    ['folk_d', 'At a patient? Never. Here, take my hat. A doctor needs one.', ['on', 'folk_d', .4], { fx: [['ring', 'v', 0, 3, .5, '#7ef08a']] }],
+    ['brute', 'A talking red panda! That fur is worth a whole ship!', ['low', 'brute'], { tune: 'march', shake: .15 }],
+  ] },
+  vesna: { names: { folk_d: 'Teacher', court_l: 'Book Burner Quill' }, tune: 'ghost', cast: { vesna: ['v', -1, 3, L, K], folk_d: ['v', 1.4, 2.8, -L], court_l: ['v', 12, 1, -L], navy_a: ['v', 14, 2.4, -L] }, shots: [
+    ['log', 'An island of books, far in the desert. The smallest reader sits under the table with the biggest book.', ['fly']],
+    ['folk_d', 'Vesna. This stone is older than the Crown. What does it say?', ['on', 'folk_d', .4]],
+    ['vesna', '"The door is open." Who wrote that, teacher?', ['on', 'vesna', -.4]],
+    ['folk_d', 'Somebody whose name we are not allowed to say. So remember it. Somebody always has to remember it.', ['on', 'folk_d', .4]],
+    ['court_l', 'By order of the Crown: this library does not exist. Burn it, so that it is true.', ['low', 'court_l'], { tune: 'march', fire: 'navy_a', shake: .2 }],
+    ['log', 'She was sixteen when they came back for the last hall.', ['wide', 'v', 4], { hide: ['folk_d'], fx: [['boom', 'v', 6, -3, .3, '#ff6a2b'], ['boom', 'v', -5, -4, .9, '#ff8a2b']] }],
+  ] },
+  gantry: { names: { folk_b: 'Tomasa', harbor_r: 'Foreman Clamp' }, tune: 'fair', cast: { gantry: ['v', -1, 3, L, K], folk_b: ['v', 1.4, 2.8, -L], harbor_r: ['v', 12, 1, -L], grunt: ['v', 14, 2.4, -L] }, things: { boat: ['sloop', 'v', 0, -2.4, 22, 1.57, .45] }, shots: [
+    ['log', 'Smokestack Harbor. A boy with too many tools has just finished his first ship.', ['fly']],
+    ['gantry', 'Teacher Tomasa! She is FINISHED! She has FOUR rudders!', ['at', 'v', .9, 1.2, 5.6, -.9, .85, 3]],
+    ['folk_b', 'Four! And how many holes?', ['on', 'folk_b', .4]],
+    ['gantry', '...Holes?', ['at', 'v', -2.6, 3.6, 10, .4, -1.4, 21], { still: ['gantry'], thing: { boat: [0, -6.6, 22] }, fx: [['splash', 'v', 0, 21, .6], ['splash', 'v', -1.5, 22, 1.3]] }],
+    ['folk_b', 'Remember this, boy: a ship is never bad. She just does what you built. So build what you love.', ['on', 'folk_b', .4]],
+    ['harbor_r', 'This yard builds warships now! Break the toys!', ['low', 'harbor_r'], { tune: 'march', shake: .2 }],
+  ] },
+  calavo: { names: { folk_a: 'Drummer', folk_b: 'Singer', grave_l: 'The Silent Conductor' }, tune: 'ghost', cast: { calavo: ['v', 0, 3, 0], folk_a: ['v', -2.4, 2.4, .3], folk_b: ['v', 2.4, 2.4, -.3], folk_e: ['v', -4.4, 1.6, .4], grave_l: ['m', -6, 1, -L] }, shots: [
+    ['log', 'Ten years ago. The best band of the Grand Current plays on a quiet island. Tonight the fog comes in early.', ['fly']],
+    ['calavo', 'Four of us, one song! And whoever plays a wrong note washes the socks!', ['on', 'calavo', .2], { pose: { calavo: 'win' }, hop: ['calavo', 'folk_a', 'folk_b', 'folk_e'] }],
+    ['folk_b', 'You always wash the socks, Calavo.', ['on', 'folk_b', .3]],
+    ['calavo', 'Because I play the most interesting notes!', ['on', 'calavo', .2]],
+    ['grave_l', 'Silence. The lady of this island does not like music.', ['low', 'grave_l'], { still: ['calavo', 'folk_a', 'folk_b', 'folk_e'], pose: { calavo: null }, fx: [['ring', 'm', -6, 1, .3, '#7dffb0'], ['ring', 'm', -6, 1, .9, '#7dffb0']], shake: .2 }],
+    ['folk_a', 'Then we play LOUDER. Together, one more time!', ['on', 'folk_a', .3], { tune: 'march', pose: { folk_a: 'win' } }],
+  ] },
+  boro: { names: { brute: 'Netmaster Hode' }, tune: 'slow', cast: { boro: ['v', -1, 3, L], folk_c: ['m', -9, 2, -L, .6], brute: ['m', -5, 1, -L], grunt: ['m', -3.4, 2.6, -L] }, shots: [
+    ['log', 'Forty years ago. The kingdom under the sea has closed all its doors. Nobody goes up, and nobody comes down.', ['fly']],
+    ['boro', 'Hmm. A net. In our garden. That is new.', ['on', 'boro', -.3]],
+    ['folk_c', 'Help! They wanted to catch your people! I cut the rope, and then I fell in!', ['at', 'v', 1, 1.6, 8, .5, 1, 3], { go: { folk_c: ['v', 1.2, 3, 2.6] }, pose: { folk_c: null } }],
+    ['boro', 'You are human. And you are small. And you cut a rope for us?', ['on', 'boro', -.3]],
+    ['folk_c', 'It was a very big rope!', ['on', 'folk_c', .4], { hop: ['folk_c'] }],
+    ['brute', 'There is the brat! And a big fish, for free!', ['low', 'brute'], { still: ['folk_c'], pose: { folk_c: 'cower' }, tune: 'march', shake: .2 }],
+  ] },
+};
+for (const k in F) OPENS['past_' + k] = { ...F[k], isle: PAST[k].isle, mood: PAST[k].isle };
