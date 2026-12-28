@@ -32,4 +32,5 @@ export const CREW = {
 // fights at your side for one chapter only
 export const GUESTS = { hero: { name: 'Captain', role: 'Captain', color: '#3fa9e8', scale: 1, kind: 'near', dmg: 14, range: 2.1, rest: .4, cd: 7, skill: 'Big Fist', text: '' }, sable: { name: 'Sable', role: 'Your sworn sister', color: '#ff8a2b', scale: 1.02, kind: 'near', dmg: 16, range: 2.3, rest: .5, cd: 7, skill: 'Wildfire', text: '' },
   rowan: { name: 'Rowan', role: 'Your sworn brother', color: '#3fc49a', scale: 1.05, kind: 'near', dmg: 22, range: 2.7, rest: .5, cd: 7, skill: 'Long Oar', text: '' },
+  brann: { name: 'Prince Brann', role: 'The Chained Giant', color: '#ff8a3a', scale: 2.05, kind: 'near', dmg: 24, range: 4, rest: .7, cd: 7.5, skill: 'Broken Chains', text: '' },
   vane: { name: 'Soren Vane', role: 'Rival captain', color: '#8fd8d0', scale: 1.06, kind: 'near', dmg: 18, range: 2.4, rest: .45, cd: 7, skill: 'Cold Compass', text: '' }, rusta: { name: 'Brakka Rust', role: 'Rival captain', color: '#ff8a2b', scale: 1.14, kind: 'near', dmg: 24, range: 2.6, rest: .8, cd: 8, skill: 'Scrap Hammer', text: '' } };

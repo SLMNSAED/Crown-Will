@@ -3,7 +3,7 @@
 import * as THREE from './vendor/three.module.min.js';
 import { makeStatic, makeHalves } from './models.js';
 import { animate } from './anim.js';
-import { CHAPTERS } from './story.js';
+import { CHAPTERS, PEOPLE } from './story.js';
 import { CREW, GUESTS } from './crew.js';
 import { HANDS } from './isles.js';
 import { OPENS, AT } from './films.js';
@@ -16,8 +16,8 @@ const WAVE = { torso: [0, 0, 0], head: [-.12, 0, 0], armR: [-2.7, 0, -.45], fore
 
 const COWER = { torso: [.55, 0, 0], head: [.3, 0, 0], armR: [-2.5, 0, .5], armL: [-2.5, 0, -.5], foreR: [-1.4, 0, 0], foreL: [-1.4, 0, 0], legR: [-.5, 0, -.1], shinR: [.9, 0, 0], legL: [-.5, 0, .1], shinL: [.9, 0, 0] };
 const MINE = { sit: SIT, wave: WAVE, cower: COWER, hold: HOLD, touch: TOUCH };
-const NAMES = { folk_a: 'Farmer', folk_b: 'Villager', folk_c: 'Child', folk_d: 'Old man', folk_f: 'Old woman', folk_e: 'Fisherman', grunt: 'Pirate', toy_a: 'Tin soldier', nord_c: 'Giant', rumble: 'Storm cloud', brute: 'Barlo the Anchor', kestrel: 'Old Kestrel', hero: 'You' };
-for (const c of CHAPTERS) NAMES[c.boss] = c.bossName; for (const k in HANDS) { NAMES[k + '_r'] = HANDS[k].r[0]; NAMES[k + '_l'] = HANDS[k].l[0]; }
+const NAMES = { folk_a: 'Farmer', folk_b: 'Villager', folk_c: 'Child', folk_d: 'Old man', folk_f: 'Old woman', folk_e: 'Fisherman', grunt: 'Pirate', toy_a: 'Tin soldier', nord_c: 'Giant', shade: '???', rumble: 'Storm cloud', brute: 'Barlo the Anchor', kestrel: 'Old Kestrel', hero: 'You' };
+for (const c of CHAPTERS) NAMES[c.boss] = c.bossName; for (const k of ['halo_l', 'halo_r', 'halo_k']) NAMES[k] = PEOPLE[k][0]; for (const k in HANDS) { NAMES[k + '_r'] = HANDS[k].r[0]; NAMES[k + '_l'] = HANDS[k].l[0]; }
 const nameOf = who => !who || who === 'log' ? '' : (k => (CREW[k] || (k !== 'hero' && GUESTS[k]))?.name || NAMES[k] || '')(who.split('#')[0]);
 
 // slow tunes for the violin: [note, beats]

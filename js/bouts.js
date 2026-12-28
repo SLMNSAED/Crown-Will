@@ -20,6 +20,25 @@ export const COMMANDERS = { deck: {
   6: { model: 'magda', name: 'Iron Magda', sub: 'Second commander of the fleet', color: '#ff8a2b', moves: ['whirl', 'rain', 'leap'], hp: .7, scale: 1.65, r: 1.1, q: .95, w: { iron: 1 } },
   9: { model: 'volkar', name: 'Volkar the Molten', sub: 'Third commander of the fleet', color: '#ff6a1f', moves: ['leap', 'rain', 'charge', 'nova'], hp: .85, scale: 1.7, r: 1.15, q: .95, w: { iron: 2 } },
 } };
+// the knights of the Crown who take what they want, and the one they serve
+export const HALO = {
+  l: { model: 'halo_l', name: 'Dame Virelle', sub: 'The Rose Halo', color: '#ff7a9a', moves: ['charge', 'volley', 'leap'], hp: .6, dmg: .95, speed: 5.4, scale: 1.45, r: .8, q: .95, w: { sense: 1 } },
+  r: { model: 'halo_r', name: 'Sir Cassimer', sub: 'The Iron Halo', color: '#c9d2dc', moves: ['leap', 'charge', 'whirl'], hp: .85, dmg: 1.05, speed: 3.9, scale: 1.7, r: 1.1, q: 1.05, w: { iron: 2 } },
+  k: { model: 'halo_k', name: 'Grand Knight Evander', sub: 'First of the Halo Knights', color: '#ffd23c', moves: ['beam', 'charge', 'rain', 'whirl'], hp: 1.15, dmg: 1.1, speed: 4.7, scale: 1.55, r: .9, q: .95, w: { iron: 1, sense: 1 } },
+  shade: { model: 'shade', name: 'The Empty Chair', sub: 'Nobody has ever seen this face and told of it', color: '#ff2a3c', moves: ['beam', 'nova', 'whirl', 'rain'], hp: 1.9, dmg: 1.2, speed: 4.7, scale: 1.85, r: 1, q: .95, w: { iron: 2, sense: 1, crown: 2 }, smoke: true },
+};
+export const NIGHT_FROM = 23, nightCoins = c => 200 + 25 * c;
+export function knightNight(c, first) {                      // the night under the old tree: Prince Brann fights at your side
+  const { l, r, k, shade } = HALO, some = (n, m, b) => [...Array(n).fill('grunt'), ...Array(m).fill('gunner'), ...Array(b).fill('brute')].sort(() => Math.random() - .5);
+  return { stage: ground('giants', c, { squad: 'halo', sky: 'night', bossName: shade.name }), film: 'unchain', solo: true, ally: ['brann'], place: 'Night of the Knights', label: n => `Fight ${n + 1} of 5`, rest: .42, wonTitle: 'THE SHADOW FALLS!', roll: first, fame: first ? 12 : 0, coins: nightCoins(c) * (first ? 1 : .4),
+    next: n => ['Roses fall from the sky...', 'The ground shakes under iron boots...', 'The golden sun walks forward...', 'It gets cold. Very cold...'][n], rounds: [
+      { title: 'THE HALO KNIGHTS', sub: 'The holy guard of the Crown', foes: some(9, 4, 2) },
+      { title: 'DAME VIRELLE', sub: l.sub, foes: [l, ...some(4, 3, 1)], boss: true, say: [['halo_l', 'Two swords, and no scratch in eleven years. Mind the roses, please.'], ['brann', 'She smells like a garden, Captain. She fights like the thorns.']] },
+      { title: 'SIR CASSIMER', sub: r.sub, foes: [r, ...some(4, 2, 2)], boss: true, say: [['halo_r', 'I was the one who closed your chains, prince. I can do it again.'], ['brann', 'Yes. I remember your boots. I had a year to look at them.']] },
+      { title: 'GRAND KNIGHT EVANDER', sub: k.sub, foes: [k, ...some(4, 3, 2)], boss: true, say: [['halo_k', 'Holy is whatever the Crown calls holy. That is all you have to know about me.'], ['hero', 'My cook is holy. He makes soup for people he does not even like.']] },
+      { title: 'THE EMPTY CHAIR', sub: shade.sub, foes: [shade, ...some(3, 3, 1)], boss: true, say: [['shade', 'Enough. Step back, Evander. I will put out this light myself.'], ['brann', 'My legs want to kneel... NO! They are MY legs!'], ['hero', 'Together, Brann! He bleeds like everybody else!'], ['shade', 'Do I?']] },
+    ] };
+}
 // friends who arrive in the middle of a battle: wave -> who and what is said
 export const ARRIVE = { deck: { 7: ['rowan', [['log', 'Horns in the east! Eleven small ships with green sails break into the black fleet from behind.'], ['rowan', 'You started without me, little brother! Eleven years, and you still can not wait for anybody!'], ['rowan', 'And before you ask: no, I did not kill the king. I held his hand. When this is over, the whole world will hear who did it.'], ['hero', 'ROWAN! Get over here, there is enough for everyone!']]] } };
 // the rivals come and help against these captains
@@ -55,6 +74,23 @@ export function endlessRun(c, id) {                          // id = the place, 
     if (boss) { const f = next(big), k = w / 3; foes.unshift({ ...f, hp: .5 + .22 * k, dmg: .62 + .1 * k, coins: 14, w: c > 15 ? { iron: Math.min(3, Math.ceil(k / 2)), sense: k > 3 ? 1 : 0, crown: k > 2 ? k > 5 ? 2 : 1 : 0 } : null }); return { title: f.name.toUpperCase(), sub: f.sub || 'Wave ' + w, foes, boss }; }
     return { title: 'WAVE ' + w, sub: ['Here they come!', 'They bring more friends', 'Do not stop now', 'Stronger ones are coming', 'The ground is shaking'][Math.min(4, n >> 1)], foes };
   } };
+}
+
+// ---- together with a friend: the chapters of the story, and all captains one after the other
+export function journeyRun(i, many = 1.1) {                   // the waves of an island, as in the story, but as one battle in one place
+  const s = STAGES[i], H = HANDS[s.id], N = s.train ? 1 : s.waves, rounds = [], pair = PAIR[s.id];
+  for (let n = 1; n <= N; n++) {
+    const L = n + s.base, boss = n === N, lead = COMMANDERS[s.id]?.[n], foes = []; let left = Math.min(34, (5 + (n + s.base * .45) * 2.4) * many), title = `WAVE ${n}`, sub = n === 1 ? s.title : 'More enemies are coming';
+    if (boss) { title = s.bossName.toUpperCase(); sub = s.land ? 'The ruler of this island' : 'The terror of the deep'; foes.push(s.boss, ...(pair ? [pair[0]] : []), ...(s.i > 2 ? ['brute'] : [])); left *= .4; } else if (lead) { title = lead.name.toUpperCase(); sub = lead.sub; foes.push(lead); left *= .5; }
+    else if (H && n === N - 1) { sub = `${H.r[0]}, the captain's right hand!`; foes.push('right'); left *= .7; } else if (H && n === N - 2) { sub = `${H.l[0]}, the captain's left hand!`; foes.push('left'); left *= .75; } else if (n === 3 && N > 5) { sub = 'A champion leads them!'; foes.push('elite'); left *= .8; }
+    while (left > 0) { const r = Math.random(), k = L >= 3 && r < .16 + L * .01 ? 'brute' : L >= 2 && r < .42 ? 'gunner' : 'grunt'; foes.push(k); left -= k === 'brute' ? 3 : k === 'gunner' ? 1.3 : 1; } rounds.push({ title, sub, foes, boss });
+  }
+  return { id: s.id, rounds, half: s.flee || s.lose, stage: { ...s, waves: N, mate: null, train: false, unlock: 0, flee: false, lose: false, guest: null, mid: null, alone: false } };      // half = nobody can beat this one yet: the fight ends at half of their life, as in the story
+}
+export const RUSH = 10;
+export function rushRun(c, kinds) {                          // up to ten captains, from the first to the strongest you know; kinds = the list of game.js
+  const l = STAGES.filter(s => s.i < Math.max(3, Math.min(c, LAST + 1)) && kinds[s.boss]), n = Math.min(RUSH, l.length), pick = Array.from({ length: n }, (_, k) => l[Math.round(k * (l.length - 1) / Math.max(1, n - 1))]);
+  return { id: 'colos', stage: colosseum(c), rounds: pick.map((s, k) => { const q = kinds[s.boss]; return { title: s.bossName.toUpperCase(), sub: `Captain ${k + 1} of ${n}, from ${s.name}`, boss: true, foes: [{ model: q.model || s.boss, name: s.bossName, sub: s.name, color: q.color, moves: q.moves || ['charge', 'leap', 'rain'], speed: q.speed, scale: q.scale, r: q.r, q: q.q, hp: .7 + .13 * k, dmg: .72 + .065 * k, coins: 10, w: c > 15 && k > 4 ? { iron: 1, sense: k > 7 ? 1 : 0 } : null }] }; }) };
 }
 
 // ---- what can happen at sea. The first time at a fixed chapter, later by chance

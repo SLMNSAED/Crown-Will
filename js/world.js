@@ -78,12 +78,12 @@ export function buildWorld(scene, mobile, low) {
   const docked = new THREE.Group(), sail = new THREE.Group(), dockShip = fleetOf(docked), sailShip = fleetOf(sail); docked.position.set(-OFF - 26 * BIG, -3, 10 * BIG); docked.rotation.y = 2.4; scene.add(docked, sail);
 
   const rain = makeRain(scene); let gale = false, wet = 0, sky0 = 'deck', indoor = false; const dark0 = new THREE.Color('#150d1c'), outside = scene.background;
-  const SKY = { colos: ['#fff0c8', '#ffcf8a', '#3f9ae0'], gale: ['#8f9ab4', '#3c4464', '#191e36'], dusk: ['#ffc27a', '#f0788a', '#4a3f8e'], deck: ['#ffcc9e', '#5cc2fa', '#1a66db'], cove: ['#fff0c4', '#6fd6f7', '#1f8be8'], frost: ['#f3e3ff', '#a9d4f5', '#4a7fd0'], ember: ['#ff9a5a', '#c9607a', '#4a2f6e'],
+  const SKY = { night: ['#8a78c8', '#34408a', '#0d1036'], colos: ['#fff0c8', '#ffcf8a', '#3f9ae0'], gale: ['#8f9ab4', '#3c4464', '#191e36'], dusk: ['#ffc27a', '#f0788a', '#4a3f8e'], deck: ['#ffcc9e', '#5cc2fa', '#1a66db'], cove: ['#fff0c4', '#6fd6f7', '#1f8be8'], frost: ['#f3e3ff', '#a9d4f5', '#4a7fd0'], ember: ['#ff9a5a', '#c9607a', '#4a2f6e'],
     meadow: ['#eafbd0', '#86d8f2', '#2f8fe0'], quay: ['#ffb870', '#e8809a', '#5a4a9e'], dune: ['#ffe2a0', '#f7c47a', '#3fa0d8'], harbor: ['#f2c9a0', '#b9a8b8', '#5a6a94'], grave: ['#8fd0b8', '#5a5a94', '#1f1f4a'], storm: ['#d8dcff', '#7a86c8', '#343c80'],
     circus: ['#ffd9b0', '#f09ab8', '#5a4aa8'], reef: ['#d8fff0', '#6fe0e0', '#1f86d0'], sky: ['#fff6d8', '#bfe4ff', '#5aa8f0'], court: ['#e8eef8', '#a9c4e4', '#5a7ab8'], bubble: ['#f0fff0', '#a8ecd8', '#3fa8d0'], prison: ['#d0705a', '#5a3a4a', '#1f1a2a'], fort: ['#ffb088', '#b87a8a', '#3a3f6a'],
     jungle: ['#f4ffd0', '#a0e0b8', '#3f9ad0'], coral: ['#8ff0e8', '#2f9fc8', '#123f86'], toys: ['#fff0c0', '#8fd8f0', '#3a8fe0'], sweet: ['#fff0f4', '#ffc4dc', '#b88ae8'], blossom: ['#ffe0d0', '#ffb0c4', '#6a6ac8'], lab: ['#f0ffff', '#a8e8f4', '#3a9ad8'], giants: ['#ffeec0', '#a8d8e8', '#4a7ac8'] };
   let sailing = false; const lands = STAGES.filter(s => s.land);
-  const goal = SKY.deck.map(c => new THREE.Color(c)), U = sky.material.uniforms, mood = (id, now) => { sky0 = id; if (gale) id = 'gale'; SKY[id].forEach((c, i) => goal[i].set(c)); if (now) [U.low, U.mid, U.top].forEach((u, i) => u.value.copy(goal[i])); }; mood('deck', true);
+  const goal = SKY.deck.map(c => new THREE.Color(c)), U = sky.material.uniforms, mood = (id, now) => { sky0 = id; if (gale) id = 'gale'; if (!indoor) sun.color.set(id === 'night' ? '#a9b6ff' : '#fff0d0'); SKY[id].forEach((c, i) => goal[i].set(c)); if (now) [U.low, U.mid, U.top].forEach((u, i) => u.value.copy(goal[i])); }; mood('deck', true);
   const setFoam = (i, x, z, on) => foam[i].set(x, z, on ? 25.5 * BIG : .001, on ? 18 * BIG : .001);
 
   return {
@@ -92,7 +92,7 @@ export function buildWorld(scene, mobile, low) {
     ship: k => { dockShip(k); sailShip(k); greatgun.visible = k > 2; },
     fight(s) {                                             // show one arena at the centre of the world
       stage = s; sailing = gale = false; wet = 0; for (const g of ridges) g.visible = false; need(s); deck.visible = !s.land; far.visible = true; fleet.visible = sail.visible = false; docked.visible = s.land && !s.solo; sea.material.uniforms.lone.value = s.solo ? 1 : 0; sea.material.uniforms.deck.value = s.land ? 0 : 1;
-      dark.visible = true; for (const id in land) { land[id].visible = id === s.id; land[id].position.set(0, 0, 0); } setFoam(0, 0, 0, s.land); setFoam(1, 0, 0, false); setFoam(2, 0, 0, false); mood(s.id, true);
+      dark.visible = true; for (const id in land) { land[id].visible = id === s.id; land[id].position.set(0, 0, 0); } setFoam(0, 0, 0, s.land); setFoam(1, 0, 0, false); setFoam(2, 0, 0, false); mood(s.sky || s.id, true);
     },
     room(on) { indoor = on; stage = on ? ROOM : STAGES[LAST]; for (const o of [deck, sea, sky, backdrop]) o.visible = !on; scene.background = on ? dark0 : outside; sun.color.set(on ? '#ffc890' : '#fff0d0'); },      // inside the ship: no sea, no sky, lamp light
     aboard(id) {                                           // life on the big deck while the ship sails on

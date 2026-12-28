@@ -1,4 +1,5 @@
-// The line to a friend: a room code of five letters, PeerJS to find each other, and then a direct connection between the two browsers (WebRTC).
+// The line to your friends: a room code of five letters, PeerJS to find each other, and then direct connections between the browsers (WebRTC).
+// Everybody is connected to the one who opened the room (the host); the host passes messages on, see coop.js.
 // Nothing is stored anywhere. Everything that comes in is cleaned first: no HTML signs in texts, no broken numbers.
 const CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', PREFIX = 'crowntide1-', ICE = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }];      // no 0/O and 1/I: easy to read out loud
 const err = type => Object.assign(new Error(type), { type });
@@ -19,24 +20,26 @@ function open(Peer, id) {
 }
 const clean = (k, v) => typeof v === 'string' ? v.replace(/[<>&"]/g, '').slice(0, 80) : typeof v === 'number' && !Number.isFinite(v) ? 0 : v;
 
-export function makeLink({ got, up, down }) {                   // got(message), up() = the friend is here, down(why) = the friend is gone
-  let peer = null, conn = null, seen = 0, beat = 0, turn = 0;
-  function use(c) {
-    conn = c; seen = performance.now(); c.on('data', d => { if (c !== conn || typeof d !== 'string' || d.length > 60000) return; seen = performance.now(); let m; try { m = JSON.parse(d, clean); } catch { return; } if (m && m.t !== 'ping') got(m); });
-    c.on('close', () => lost(c)); c.on('error', () => lost(c)); clearInterval(beat); beat = setInterval(() => { send({ t: 'ping' }); if (performance.now() - seen > 25000) lost(conn); }, 2000); up();
+export const SEATS = 8;                                       // players in one room, with the host
+export function makeLink({ got, up, down }) {                   // got(message, id), up(id) = somebody is here, down(why, id) = somebody is gone. id: 'h' = the host, 'p1', 'p2', ... = the guests
+  let peer = null, hosting = false, beat = 0, turn = 0, count = 0; const conns = new Map();
+  function use(c, id) {
+    const L = { c, seen: performance.now() }; conns.set(id, L); c.on('data', d => { if (conns.get(id) !== L || typeof d !== 'string' || d.length > 60000) return; L.seen = performance.now(); let m; try { m = JSON.parse(d, clean); } catch { return; } if (m && m.t !== 'ping') got(m, id); });
+    c.on('close', () => lost(id, L)); c.on('error', () => lost(id, L)); clearInterval(beat); beat = setInterval(() => { send({ t: 'ping' }); for (const [k, l] of [...conns]) if (performance.now() - l.seen > 25000) lost(k, l); }, 2000); up(id);
   }
-  function lost(c) { if (c && c === conn) { shut(); down('gone'); } }
-  function send(m) { if (conn?.open) try { conn.send(JSON.stringify(m)); } catch {} }
-  function shut() { turn++; const c = conn, p = peer; conn = peer = null; clearInterval(beat); if (c) setTimeout(() => { try { c.close(); } catch {} }, 150); if (p) setTimeout(() => p.destroy(), 300); }
+  function lost(id, L) { if (conns.get(id) !== L) return; if (hosting) drop(id); else shut(); down('gone', id); }
+  function drop(id) { const l = conns.get(id); if (!l) return; conns.delete(id); setTimeout(() => { try { l.c.close(); } catch {} }, 150); }
+  function send(m, id) { const s = JSON.stringify(m); for (const l of id ? [conns.get(id)] : conns.values()) if (l?.c.open) try { l.c.send(s); } catch {} }
+  function shut() { turn++; const p = peer; peer = null; clearInterval(beat); for (const id of [...conns.keys()]) drop(id); hosting = false; if (p) setTimeout(() => p.destroy(), 300); }
   return {
-    send, shut, get on() { return !!conn; }, get late() { return conn ? performance.now() - seen : 0; },
+    send, shut, drop, get on() { return conns.size > 0; }, get size() { return conns.size; }, get open() { return hosting && !!peer; },
     async host() {                                           // gives the code
       shut(); const me = turn, Peer = await load(); for (let i = 0; i < 5; i++) { const code = Array.from({ length: 5 }, () => CHARS[Math.floor(Math.random() * CHARS.length)]).join(''); let p; try { p = await open(Peer, PREFIX + code); } catch (e) { if (e.type === 'taken') continue; throw e; } if (me !== turn) { p.destroy(); throw err('stop'); }
-        peer = p; p.on('connection', c => c.on('open', () => { if (peer !== p) return c.close(); if (c === conn) return; if (conn && conn.peer !== c.peer) { c.send('{"t":"full"}'); return void setTimeout(() => c.close(), 500); } use(c); })); return code; } throw err('network');
+        peer = p; hosting = true; count = 0; p.on('connection', c => c.on('open', () => { if (peer !== p) return c.close(); if ([...conns.values()].some(l => l.c === c)) return; if (conns.size >= SEATS - 1) { c.send('{"t":"full"}'); return void setTimeout(() => c.close(), 500); } use(c, 'p' + ++count); })); return code; } throw err('network');
     },
     async join(code) {
       shut(); const me = turn, Peer = await load(), p = await open(Peer, undefined); if (me !== turn) { p.destroy(); throw err('stop'); } peer = p;
-      return new Promise((ok, no) => { const c = p.connect(PREFIX + code, { reliable: true, serialization: 'raw' }); let done = false; const end = why => { if (done) return; done = true; clearTimeout(T); if (peer === p) shut(); no(err(why)); }, T = setTimeout(() => end('blocked'), 20000); p.on('error', e => end(e.type === 'peer-unavailable' ? 'code' : 'network')); c.on('open', () => { if (done) return; done = true; clearTimeout(T); if (peer !== p) return no(err('stop')); use(c); ok(); }); c.on('error', () => end('blocked')); });
+      return new Promise((ok, no) => { const c = p.connect(PREFIX + code, { reliable: true, serialization: 'raw' }); let done = false; const end = why => { if (done) return; done = true; clearTimeout(T); if (peer === p) shut(); no(err(why)); }, T = setTimeout(() => end('blocked'), 20000); p.on('error', e => end(e.type === 'peer-unavailable' ? 'code' : 'network')); c.on('open', () => { if (done) return; done = true; clearTimeout(T); if (peer !== p) return no(err('stop')); use(c, 'h'); ok(); }); c.on('error', () => end('blocked')); });
     },
   };
 }

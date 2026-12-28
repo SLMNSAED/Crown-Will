@@ -124,12 +124,12 @@ const unpack = async b => new Uint8Array(b, 0, 2)[0] === 0x1f ? new Response(new
 export async function loadModels(progress = () => {}, small = matchMedia('(pointer: coarse)').matches, weak = false) {
   lite = weak; let n = 0; const paint = loadDetail(small ? 256 : 512).catch(() => {});      // without the picture the game still works, only smoother
   const load = async f => {                                // the claude.ai artifact holds the same models as base64 in .glb.json, because public visitors there get no .glb files
-    const r = await fetch(`assets/models/${f}.glb`).catch(() => null), b = r?.ok ? await unpack(await r.arrayBuffer()) : null; if (b && new DataView(b).getUint32(0, true) === 0x46546c67) return progress(++n / 10), parse(b);
-    const j = await fetch(`assets/models/${f}.glb.json`); if (!j.ok) throw new Error(`${f}.glb: ${j.status}`); const s = atob((await j.json())[0]), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); const b2 = await unpack(u.buffer); progress(++n / 10); return parse(b2);
+    const r = await fetch(`assets/models/${f}.glb`).catch(() => null), b = r?.ok ? await unpack(await r.arrayBuffer()) : null; if (b && new DataView(b).getUint32(0, true) === 0x46546c67) return progress(++n / 12), parse(b);
+    const j = await fetch(`assets/models/${f}.glb.json`); if (!j.ok) throw new Error(`${f}.glb: ${j.status}`); const s = atob((await j.json())[0]), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); const b2 = await unpack(u.buffer); progress(++n / 12); return parse(b2);
   };
-  const [chars, crew, foes, hands, props, isles, life, areas, power, extra] = await Promise.all(['chars', 'crew', 'foes', 'hands', 'props', 'isles', 'life', 'areas', 'power', 'extra'].map(load));
-  for (const file of [props, isles, life, areas, hands, power, extra]) for (const nd of file.json.nodes) if (nd.mesh != null) LATER[nd.name] = () => merge(file, [{ mesh: nd.mesh, offset: new THREE.Vector3() }], false, /straw|sun|star|bolt/.test(nd.name));      // yellow, but not gold
-  for (const file of [chars, crew, foes, hands, extra]) rigs(file); await paint;
+  const [chars, crew, foes, hands, props, isles, life, areas, power, extra, halo, steel] = await Promise.all(['chars', 'crew', 'foes', 'hands', 'props', 'isles', 'life', 'areas', 'power', 'extra', 'halo', 'steel'].map(load));
+  for (const file of [props, isles, life, areas, hands, power, extra, halo, steel]) for (const nd of file.json.nodes) if (nd.mesh != null) LATER[nd.name] = () => merge(file, [{ mesh: nd.mesh, offset: new THREE.Vector3() }], false, /straw|sun|star|bolt/.test(nd.name));      // yellow, but not gold
+  for (const file of [chars, crew, foes, hands, extra, halo]) rigs(file); await paint;
 }
 function rigs(chars) {
   const nodes = chars.json.nodes, kids = new Set(nodes.flatMap(n => n.children || []));
@@ -166,10 +166,10 @@ export function makeHalves(name) {
 export const IRON = { on: () => false };
 export const rubberArm = () => { const o = makeStatic('rubberarm', { shadow: false }); if (IRON.on()) o.add(makeStatic('ironarm', { shadow: false })); return o; }, rubberFist = () => IRON.on() ? 'ironfist' : 'fist';
 const BLADES = {};
-export function makeBlade(name, bone, from, mat, line) {
-  const rig = rigOf(name), id = name + bone, g = new THREE.Group(); if (!(id in BLADES)) {
-    const b = rig.bones.findIndex(o => o.name === bone), G = rig.geo, I = G.index.array, si = G.attributes.skinIndex, P = G.attributes.position, O = G.attributes.onormal, pos = [], nor = [], on = [], w = rig.bones[b]?.w;
-    if (b >= 0) for (let i = 0; i < G.userData.solid; i += 3) { const t = [I[i], I[i + 1], I[i + 2]]; if (t.some(v => si.getX(v) !== b || P.getZ(v) - w.z < from - .09) || Math.max(...t.map(v => P.getZ(v) - w.z)) < from + .05) continue; for (const v of t) { pos.push(P.getX(v) - w.x, P.getY(v) - w.y, P.getZ(v) - w.z); nor.push(G.attributes.normal.getX(v), G.attributes.normal.getY(v), G.attributes.normal.getZ(v)); on.push(O.getX(v), O.getY(v), O.getZ(v)); } }
+export function makeBlade(name, bone, from, mat, line) {      // name = a character, or 'blade_...' for a sword of its own (tools/blender/steel.py)
+  const own = name.startsWith('blade_'), rig = own ? null : rigOf(name), id = name + bone, g = new THREE.Group(); if (!(id in BLADES)) {
+    const b = own ? 0 : rig.bones.findIndex(o => o.name === bone), G = own ? geoOf(name) : rig.geo, I = G.index.array, si = G.attributes.skinIndex, P = G.attributes.position, O = G.attributes.onormal, pos = [], nor = [], on = [], w = own ? new THREE.Vector3() : rig.bones[b]?.w;
+    if (b >= 0) for (let i = 0; i < G.userData.solid; i += 3) { const t = [I[i], I[i + 1], I[i + 2]]; if (t.some(v => (si && si.getX(v) !== b) || P.getZ(v) - w.z < from - .09) || Math.max(...t.map(v => P.getZ(v) - w.z)) < from + .05) continue; for (const v of t) { pos.push(P.getX(v) - w.x, P.getY(v) - w.y, P.getZ(v) - w.z); nor.push(G.attributes.normal.getX(v), G.attributes.normal.getY(v), G.attributes.normal.getZ(v)); on.push(O.getX(v), O.getY(v), O.getZ(v)); } }
     BLADES[id] = pos.length ? [.004, .017].map(d => { const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.Float32BufferAttribute(pos.map((v, i) => v + on[i] * d), 3)); q.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); return q; }) : null;
   }
   if (BLADES[id]) g.add(new THREE.Mesh(BLADES[id][0], mat), new THREE.Mesh(BLADES[id][1], line)); return g;

@@ -26,7 +26,8 @@
       <button id="bWanted" hidden>Wanted</button>
       <button id="bCup" hidden>Tournament</button>
       <button id="bEndless" hidden>Endless</button>
-      <button id="bFriend">With a friend</button>
+      <button id="bNight" hidden>Night of the Knights</button>
+      <button id="bFriend">With friends</button>
       <button id="bShop">Shop <span class="coin purse">0</span></button>
       <button id="bFull" hidden>Full screen</button><button id="bHard">Difficulty: Normal</button>
       <button id="bNew" hidden>New game</button>
@@ -46,6 +47,7 @@
     <div class="menu"><button id="bRoll" class="big">Roll</button><button id="bFruitGo">Set sail</button><button id="bFruitBack">Back</button></div>
     <div id="bag"></div>
     <p id="odds"></p>
+    <details id="types"><summary>Fruit types</summary><ul id="typeList"></ul></details>
   </section>
 
   <section id="sail">
@@ -69,15 +71,23 @@
     <div id="shopList"></div>
     <h3>Clothes</h3>
     <div id="wearList"></div>
+    <h3>Swords</h3>
+    <p id="steelTip"></p>
+    <div id="steelList"></div>
     <button id="bShopBack">Back</button>
   </section>
 
   <section id="room" class="panel">
-    <h2>With a friend</h2>
+    <h2>With friends</h2>
     <p id="roomSay" aria-live="polite"></p>
     <strong id="roomCode" hidden></strong>
-    <div id="roomForm"><button id="bRoomOpen" class="big">Open a room</button><div><input id="roomIn" maxlength="7" placeholder="Code" aria-label="Room code" autocomplete="off" autocapitalize="characters" spellcheck="false"><button id="bRoomJoin">Join</button></div></div>
-    <div class="menu"><button id="bRoomGo" class="big" hidden>Start</button><button id="bRoomBack">Back</button></div>
+    <ul id="roomList" hidden></ul>
+    <div id="roomForm"><label>Your name <input id="roomName" maxlength="12" placeholder="Captain" autocomplete="off" spellcheck="false"></label><button id="bRoomOpen" class="big">Open a room</button><div><input id="roomIn" maxlength="7" placeholder="Code" aria-label="Room code" autocomplete="off" autocapitalize="characters" spellcheck="false"><button id="bRoomJoin">Join</button></div></div>
+    <div id="roomModes" hidden>
+      <button id="bJourney"><b>Journey</b><small>Sail the story together, everybody in one fight</small></button><button id="bRoomEndless"><b>Endless</b><small>Waves without an end</small></button>
+      <button id="bRush"><b>Captain Rush</b><small>All captains, one after the other</small></button><button id="bPvp"><b>Duel</b><small>Fight each other. Three or more: a tournament</small></button>
+    </div>
+    <div class="menu"><button id="bRoomBack">Back</button></div>
   </section>
 
   <section id="card" class="panel">
