@@ -3,201 +3,203 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-  <title>Crown Tide</title>
-  <link rel="stylesheet" href="css/style.css">
+  <title>World Restaurant Tycoon</title>
+  <meta name="claude:search" content="A playable 3D restaurant tycoon prototype in the browser. You walk around your own restaurant, take orders, cook dishes at kitchen stations and serve guests. Pick a country on a world map and the restaurant takes that region's look, dishes and decor; it runs from day to night and plays on phones held sideways too. You can expand it with a bigger room and upper floors. A cooking and management sim made with three.js.">
+  <link rel="stylesheet" href="css/style.css?v=20261227a">
+  <!-- the version: change this text everywhere in this file with every update, so browsers load the new files and not their saved old ones -->
+  <script>window.WRT_V = '20261227a';</script>
+  <script type="importmap">
+  { "imports": {
+    "./js/chat.js": "./js/chat.js?v=20261227a",
+    "./js/cooking.js": "./js/cooking.js?v=20261227a",
+    "./js/daynight.js": "./js/daynight.js?v=20261227a",
+    "./js/food.js": "./js/food.js?v=20261227a",
+    "./js/friends.js": "./js/friends.js?v=20261227a",
+    "./js/game.js": "./js/game.js?v=20261227a",
+    "./js/looks.js": "./js/looks.js?v=20261227a",
+    "./js/models.js": "./js/models.js?v=20261227a",
+    "./js/net.js": "./js/net.js?v=20261227a",
+    "./js/netparts.js": "./js/netparts.js?v=20261227a",
+    "./js/people.js": "./js/people.js?v=20261227a",
+    "./js/platform.js": "./js/platform.js?v=20261227a",
+    "./js/relay.js": "./js/relay.js?v=20261227a",
+    "./js/reviews.js": "./js/reviews.js?v=20261227a",
+    "./js/rush.js": "./js/rush.js?v=20261227a",
+    "./js/weather.js": "./js/weather.js?v=20261227a",
+    "./js/daily.js": "./js/daily.js?v=20261227a",
+    "./js/goals.js": "./js/goals.js?v=20261227a",
+    "./js/special.js": "./js/special.js?v=20261227a",
+    "./js/services.js": "./js/services.js?v=20261227a",
+    "./js/sound.js": "./js/sound.js?v=20261227a",
+    "./js/textures.js": "./js/textures.js?v=20261227a",
+    "./js/tuning.js": "./js/tuning.js?v=20261227a",
+    "./js/ui.js": "./js/ui.js?v=20261227a",
+    "./js/world.js": "./js/world.js?v=20261227a"
+  } }
+  </script>
+  <!-- CrazyGames SDK v3 (HTML5). The game also runs without it (saves then stay in this browser). -->
+  <script src="https://sdk.crazygames.com/crazygames-sdk-v3.js" async></script>
 </head>
-<body data-screen="load">
+<body>
   <canvas id="view"></canvas>
-  <div id="nums" aria-hidden="true"></div>
-  <div id="dusk"></div>
-  <div id="ouch"></div>
-  <div id="cutin"><b></b></div>
 
-  <section id="load"><p id="loadMsg">Raising the sails...</p></section>
+  <!-- loading -->
+  <section id="loading" class="screen show">
+    <div class="logo"><span>World</span> Restaurant <b>Tycoon</b></div>
+    <div class="bar"><i id="loadbar"></i></div>
+    <p id="loadtext">Loading...</p>
+  </section>
 
-  <section id="title">
-    <h1><span>Crown</span><span>Tide</span></h1>
-    <div class="menu">
-      <button id="bStart" class="big">Set sail</button>
-      <button id="bFruits"><span id="myFruit">Roll your fruit</span></button>
-      <button id="bStory">World map</button>
-      <button id="bWill" hidden>Will</button>
-      <button id="bCrew">Crew <span id="crewN">0</span></button>
-      <button id="bWanted" hidden>Wanted</button>
-      <button id="bCup" hidden>Tournament</button>
-      <button id="bEndless" hidden>Endless</button>
-      <button id="bFriend">With a friend</button>
-      <button id="bShop">Shop <span class="coin purse">0</span></button>
-      <button id="bFull" hidden>Full screen</button><button id="bHard">Difficulty: Normal</button>
-      <button id="bNew" hidden>New game</button>
-      <button id="bLearn">Tutorial</button>
-      <button id="bHelp">How to play</button>
-      <button class="bMute">Sound: on</button>
+  <!-- no WebGL 2: a friendly message instead of a blank page -->
+  <section id="unsupported" class="screen">
+    <div class="card narrow">
+      <h2>This device can't show the game yet</h2>
+      <p>The game needs WebGL 2 (3D graphics in the browser). You can usually fix this in a minute:</p>
+      <ol>
+        <li>Update your browser (Chrome, Edge, Firefox or Safari) to the newest version.</li>
+        <li>Turn on hardware acceleration: in Chrome or Edge open <b>Settings &gt; System</b> and switch on <b>Use graphics acceleration when available</b>, then restart the browser.</li>
+        <li>Still not working? Try another browser, or update your graphics drivers.</li>
+      </ol>
+      <button class="btn primary" onclick="location.reload()">Try again</button>
     </div>
-    <p id="best"></p>
-    <p class="keys">Move <kbd>W A S D</kbd> Fight <kbd>J</kbd> or click &nbsp;Dash <kbd>Space</kbd> Fruit powers <kbd>E</kbd><kbd>R</kbd> Awakening <kbd>F</kbd> Will <kbd>C</kbd> Ultimate <kbd>Q</kbd></p>
   </section>
 
-  <section id="fruit" class="panel">
-    <h2>Sea fruits <span class="coin purse">0</span></h2>
-    <div id="reel"><div id="strip"></div></div>
-    <p id="fruitTip"></p>
-    <div id="fruitInfo" aria-live="polite"></div>
-    <div class="menu"><button id="bRoll" class="big">Roll</button><button id="bFruitGo">Set sail</button><button id="bFruitBack">Back</button></div>
-    <div id="bag"></div>
-    <p id="odds"></p>
-  </section>
+  <!-- phones and tablets play in landscape: held upright, this card asks to turn the device (css: body.touch-device) -->
+  <div id="rotate" aria-live="polite"><div class="rot-phone"></div><h2>Turn your phone sideways</h2><p>World Restaurant Tycoon plays in landscape.</p></div>
 
-  <section id="sail">
-    <div id="tags"></div>
-    <p id="helm">Steer <kbd>A</kbd><kbd>D</kbd> Fire <kbd>J</kbd> Boost <kbd>Space</kbd> Slow <kbd>S</kbd></p>
-    <div id="raid"><div>Fight <kbd>J</kbd></div><div data-r="special2">Board them <kbd>R</kbd></div><div data-r="ult">All together <kbd>Q</kbd></div><div>Target <kbd>A</kbd><kbd>D</kbd></div><div>Boost <kbd>Space</kbd></div></div>
-    <button id="bFox" hidden>Foxfire Cannon <kbd>C</kbd></button>
-    <button id="bPilot" hidden>Steer yourself <kbd>F</kbd></button>
-    <button id="bDeck" hidden>On deck <kbd>E</kbd></button>
-    <button id="bHelm">Take the helm <kbd>E</kbd></button>
-    <button id="bMap">Map <kbd>M</kbd></button>
-    <p id="way"></p>
-    <ul id="care"></ul>
-    <p id="helmT">Drag left or right to steer</p>
-    <div id="shipBar">Ship<div><i id="shipFill"></i></div></div>
-    <p id="toast"></p>
-  </section>
-
-  <section id="shop" class="panel">
-    <h2>Shop <span class="coin purse">0</span></h2>
-    <div id="shopList"></div>
-    <h3>Clothes</h3>
-    <div id="wearList"></div>
-    <button id="bShopBack">Back</button>
-  </section>
-
-  <section id="room" class="panel">
-    <h2>With a friend</h2>
-    <p id="roomSay" aria-live="polite"></p>
-    <strong id="roomCode" hidden></strong>
-    <div id="roomForm"><button id="bRoomOpen" class="big">Open a room</button><div><input id="roomIn" maxlength="7" placeholder="Code" aria-label="Room code" autocomplete="off" autocapitalize="characters" spellcheck="false"><button id="bRoomJoin">Join</button></div></div>
-    <div class="menu"><button id="bRoomGo" class="big" hidden>Start</button><button id="bRoomBack">Back</button></div>
-  </section>
-
-  <section id="card" class="panel">
-    <h2><span id="cardT"></span> <span class="coin purse">0</span></h2>
-    <p id="cardP" aria-live="polite"></p>
-    <div id="cardPics"></div>
-    <div class="menu" id="cardB"></div>
-  </section>
-
-  <section id="story" class="panel">
-    <h2>The voyage</h2>
-    <div id="storyList"></div>
-    <button id="bStoryBack">Back to the map</button>
-  </section>
-
-  <section id="map" class="panel">
-    <div class="mapTop"><h2>World map</h2><button id="bMapGlobe">Globe</button><button id="bMapList">Chapter list</button><button id="bMapBack">Back</button></div>
-    <p id="mapHere" aria-live="polite"></p>
-    <div id="mapBox"></div>
-    <canvas id="globe" width="380" height="380" hidden></canvas>
-    <div id="mapInfo"><p id="mapText" aria-live="polite"></p><button id="bMapGo" class="big">Sail there</button></div>
-  </section>
-
-  <section id="will" class="panel">
-    <h2>The three Wills</h2>
-    <div id="willList"></div>
-    <button id="bWillBack">Back</button>
-  </section>
-
-  <section id="help" class="panel">
-    <h2>How to play</h2>
-    <div id="helpList">
-      <div><h3>Next island</h3><ol><li>Beat the captain in the last wave.</li><li>Press <b>Sail on</b>.</li><li>On deck, stand next to your friends for a bonus.</li><li>Enemy ship? Fight it from the rail with your powers and the cannons.</li><li>Press <b>Take the helm</b>.</li><li>Steer to the gold name. The ship drops anchor by itself.</li></ol></div>
-      <div><h3>Rolling fruits</h3><ol><li>Every new island gives you one free roll.</li><li>More rolls cost 80 coins.</li><li>Roll at port, or at a red <b>fruit stand</b>. The world map shows which islands have one.</li><li>The same fruit again makes it stronger, up to level 5.</li></ol></div>
-      <div><h3>Will</h3><ol><li>Kestrel teaches you the basics in chapter 16. After that your Will grows in the middle of the great fights, no training needed.</li><li>Iron Will: against Corvo (chapter 19) and Unit Zero (chapter 22). Tap <b>X</b> for the Flow Fist, hold <b>X</b> and let go for the Galaxy Breaker.</li><li>Sense Will: in the duel with Baron Brittle (chapter 20).</li><li>Crown Will: against Onigar and the Duchess (chapter 21).</li><li>Renzo, Basil, Pip and Boro can train their own Will after chapter 17: open Crew at port.</li><li>Press <b>Will</b> at port or <b>Will training</b> on deck.</li><li>Black captains wear Iron Will: hit until it breaks.</li><li>Huge red circle: leave it, or answer with your Crown Will.</li><li>Hit a captain in the moment they strike: your Wills clash, and the stronger one wins. Training, a Drive or the Awakening make yours stronger. Black armour that is broken makes theirs weaker.</li></ol></div>
-      <div><h3>Buttons</h3><p class="keyList">Move <kbd>W A S D</kbd> Fight <kbd>J</kbd> Dash <kbd>Space</kbd> Powers <kbd>E</kbd><kbd>R</kbd> Awakening <kbd>F</kbd> (Rubber Fruit: Drive <kbd>2</kbd><kbd>3</kbd><kbd>4</kbd><kbd>5</kbd>) Will <kbd>C</kbd> Flow Fist, Galaxy Breaker <kbd>X</kbd> Ultimate <kbd>Q</kbd> Map <kbd>M</kbd> Fruit stand <kbd>G</kbd> Pause <kbd>Esc</kbd></p><p>On a phone: drag on the left side to move, tap the round buttons on the right.</p></div>
+  <!-- (no longer shown: phones and tablets play now. Kept; ?desktoponly=1 shows it) -->
+  <section id="desktoponly" class="screen">
+    <div class="card narrow">
+      <h2>Play on a computer</h2>
+      <p>World Restaurant Tycoon is made for a computer with a keyboard and mouse for now. Open this link on a laptop or desktop PC to play.</p>
+      <p class="muted">A phone and tablet version is coming later.</p>
     </div>
-    <div class="menu"><button id="bHelpTutor">Start the tutorial</button><button id="bHelpAgain">Show the tips again while I play</button><button id="bHelpBack">Back</button></div>
   </section>
 
-  <section id="dream"></section>
-
-  <section id="crew" class="panel">
-    <h2>Your crew</h2>
-    <p id="crewHint"></p>
-    <div id="crewList"></div>
-    <button id="bCrewBack">Back</button>
-  </section>
-
-  <section id="film"><button id="bFilmSkip">Skip</button><div id="filmSay" aria-live="polite"><strong id="filmName"></strong><p id="filmText"></p></div></section>
-
-  <section id="wanted" class="panel">
-    <p id="wantedTip"></p>
-    <div id="wantedBox"></div>
-    <button id="bWantedGo" class="big">Go on</button>
-  </section>
-
-  <section id="talk">
-    <button id="bSkip">Skip</button>
-    <div id="talkBox"><img id="talkImg" alt=""><div aria-live="polite"><strong id="talkName"></strong><em id="talkRole"></em><p id="talkText"></p><div id="talkOpts"></div><span id="talkMore">Tap to go on</span></div></div>
-  </section>
-
-  <section id="hud">
-    <div id="stats">
-      <div class="bar hp"><i id="hpLag"></i><i id="hpFill"></i><span id="hpText"></span></div>
-      <div class="bar ult"><i id="ultFill"></i></div>
-      <div id="money"><span class="coin" id="coins">0</span><span id="score">0</span></div>
-      <div id="mates" aria-hidden="true"></div>
+  <!-- title and save slots -->
+  <!-- main menu over a live 3D view of the restaurant street -->
+  <section id="title" class="screen">
+    <div class="mm">
+      <h1 class="mm-logo"><span>World</span><span>Restaurant</span><em>Tycoon</em></h1>
+      <button class="mm-play" id="mm-play"><b>Play</b><small id="mm-play-sub">Open your first restaurant</small></button>
+      <button class="mm-item" id="mm-load">Load world</button>
+      <button class="mm-item" id="mm-new">New restaurant</button>
+      <button class="mm-item" id="mm-join">Join a friend</button>
+      <button class="mm-item" id="mm-howto">How to play</button>
+      <button class="mm-item" id="mm-settings">Settings</button>
+      <p id="cloudnote" class="mm-note"></p>
     </div>
-    <div id="waveBox"><strong id="wave">Wave 1</strong><span id="left"></span></div>
-    <button id="bPause" aria-label="Pause"><i></i><i></i></button>
-    <div id="boss"><span id="bossName"></span><div class="bar"><i id="bossFill"></i></div><div id="coatBar"><i id="bossCoat"></i></div></div>
-    <button id="bStand" class="gift" hidden>Roll a fruit <kbd>G</kbd></button>
-<p id="goal" hidden></p><p id="toast2" aria-live="polite"></p><ul id="tasks" hidden></ul><div id="mateCut" aria-hidden="true"></div>
-    <div id="clash" aria-hidden="true"><b id="clashN"></b><div class="bar"><i id="clashFill"></i></div><span>Your Will</span><span id="clashName"></span></div>
-    <div id="combo"><b id="comboN">0</b><span>hits</span></div>
-    <div id="keysBox"><div id="gears"></div><div id="keysHud"><div data-act="special"><kbd>E</kbd><span id="spName"></span></div><div data-act="special2"><kbd>R</kbd><span id="sp2Name"></span></div><div data-act="form"><kbd>F</kbd><span id="formName"></span></div><div data-act="will"><kbd>C</kbd>Crown Will</div><div data-act="impact" hidden><kbd>X</kbd><span id="xName"></span></div><div data-act="ult"><kbd>Q</kbd>Ultimate</div></div></div>
-    <div id="pads">
-      <button data-act="attack" class="pA">Slash</button>
-      <button data-act="dash" class="pD">Dash</button>
-      <button data-act="special" class="pS">Fruit</button>
-      <button data-act="special2" class="pR">Power 2</button>
-      <button data-act="form" class="pF">Drive</button>
-      <button data-act="will" class="pC">Will</button>
-      <button data-act="impact" class="pX" hidden>Galaxy</button>
-      <button data-act="ult" class="pU">Ultimate</button>
+    <div class="mm-side">
+      <button class="mm-round" id="mm-more" aria-label="Settings">&bull;&bull;&bull;</button>
+      <button class="mm-round mm-sound" id="btn-sound-title" aria-label="Sound">&#9835;</button>
     </div>
-    <div id="stick"><i id="knob"></i></div>
+    <div class="mm-sheet" id="mm-sheet" hidden>
+      <div class="mm-sheet-card">
+        <header><h2>Load world</h2><button class="btn icon" id="mm-sheet-close" aria-label="Close">&times;</button></header>
+        <p class="muted">Five restaurants can be saved. Pick one to keep playing, or start a new one in an empty slot.</p>
+        <div id="slots" class="slots"></div>
+      </div>
+    </div>
+    <!-- playing with friends: the host's room code -->
+    <div class="mm-sheet" id="join-sheet" hidden>
+      <div class="mm-sheet-card join-card">
+        <header><h2>Join a friend</h2><button class="btn icon" id="join-close" aria-label="Close">&times;</button></header>
+        <p class="muted">Your friend opens Settings in their restaurant and presses <b>Play with friends</b>. Type the code they see:</p>
+        <input id="join-name" class="net-nick" maxlength="12" autocomplete="off" spellcheck="false" placeholder="Your name">
+        <input id="join-code" class="join-code" maxlength="5" autocomplete="off" spellcheck="false" placeholder="ABCDE">
+        <button class="btn primary wide" id="join-go">Join</button>
+        <p class="muted" id="join-msg"></p>
+      </div>
+    </div>
   </section>
-  <div id="lesson" hidden>
-    <div id="lesTop"><span id="lesDots" aria-hidden="true"></span><strong id="lesTitle"></strong><span id="lesCount"></span><button id="bLesSkip">Skip</button></div>
-    <div id="lesMain"><div id="lesKeys"></div><p id="lesText" aria-live="polite"></p></div>
+
+  <!-- country select: title row, search, map, bottom sheet -->
+  <section id="countries" class="screen">
+    <header class="cs-head">
+      <button class="btn icon" id="cs-back" aria-label="Back">&larr;</button>
+      <h2>Choose your country</h2>
+    </header>
+    <div class="cs-search"><input id="cs-input" type="search" placeholder="Search a country..." autocomplete="off"><div id="cs-results" class="results"></div></div>
+    <div class="cs-body">
+      <div class="map-wrap" id="map-wrap"><canvas id="map"></canvas><canvas id="map-over"></canvas><div class="map-zoom"><button class="btn icon" id="map-in">+</button><button class="btn icon" id="map-out">&minus;</button></div></div>
+      <div class="sheet" id="sheet">
+        <p class="muted center" id="sheet-empty">Tap a country on the map, or search for it.</p>
+        <div id="sheet-full" hidden>
+          <div class="sheet-title"><span class="flagdot" id="sh-dot"></span><h3 id="sh-name"></h3><span class="muted" id="sh-count"></span></div>
+          <div class="dish-row" id="sh-dishes"></div>
+          <div class="sheet-go">
+            <label class="namefield">Restaurant name <input id="sh-rname" maxlength="24"></label>
+            <button class="btn primary wide" id="sh-open">Open restaurant</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- the game HUD -->
+  <section id="hud" class="screen">
+    <div class="hud-top">
+      <div class="top-row">
+        <button class="stats" id="stats" aria-label="Show details">
+          <div class="cash" id="st-cash">$50</div>
+          <div class="lvl"><span id="st-lvl">Lv 1</span><div class="xp"><i id="st-xp"></i></div></div>
+          <div class="more" id="st-more" hidden></div>
+        </button>
+        <div class="clock" id="clock"><div class="ck-row"><b id="ck-time">11:30</b><span class="ck-state" id="ck-state">CLOSED</span></div><small id="ck-day">Day 1</small><div class="ck-bar"><i id="ck-bar"></i></div></div>
+        <button class="rate" id="rate" aria-label="Guest reviews"><b>&#9733; <span id="rate-n">New</span></b><small id="rate-c">No reviews</small></button>
+        <div class="tickets" id="tickets"></div>
+      </div>
+      <div class="fx-row"><div class="rush" id="rush" hidden>&#128293; RUSH HOUR <b id="rush-left"></b></div><div class="combo" id="combo" hidden><b id="combo-x"></b><span id="combo-text"></span><i id="combo-bar"></i></div></div>
+      <div class="tutorial" id="tutorial" hidden><div><b id="tu-title"></b><p id="tu-detail"></p></div><button class="btn small ghost" id="tu-skip">Skip</button></div>
+      <div class="toasts" id="toasts"></div>
+    </div>
+    <div class="goals" id="goals" hidden></div>
+    <div class="hud-bottom">
+      <nav class="toolbar">
+        <button class="tool" data-panel="menu"><span class="ico">&#127858;</span><span>Menu</span><kbd>1</kbd></button>
+        <button class="tool" data-panel="staff"><span class="ico">&#129333;</span><span>Staff</span><kbd>2</kbd></button>
+        <button class="tool" data-panel="shop"><span class="ico">&#128722;</span><span>Shop</span><kbd>3</kbd></button>
+        <button class="tool" data-panel="settings"><span class="ico">&#9881;&#65039;</span><span>Settings</span><kbd>4</kbd></button>
+        <button class="tool" id="btn-emote" hidden><span class="ico">&#128075;</span><span>Emotes</span><kbd>B</kbd></button>
+        <button class="tool" id="btn-chat" hidden><span class="ico">&#128172;</span><span>Chat</span><kbd>T</kbd></button>
+        <button class="tool" id="btn-view"><span class="ico">&#127909;</span><span id="btn-view-label">1st person</span><kbd>V</kbd></button>
+      </nav>
+      <div class="emotes" id="emotes" hidden></div>
+      <div class="chat closed" id="chat" hidden>
+        <div class="chat-log" id="chat-log" aria-live="polite"></div>
+        <div class="chat-quick" id="chat-quick"></div>
+        <form class="chat-form" id="chat-form" autocomplete="off"><input id="chat-text" placeholder="Write to your friends..." autocomplete="off" enterkeyhint="send"><button class="btn primary" id="chat-go">Send</button></form>
+      </div>
+      <div class="joy" id="joy" aria-label="Walk"><div class="joy-knob" id="joy-knob"></div></div>
+      <div class="mouse-hint" id="mouse-hint">&#128433;&#65039; Click to look around</div>
+      <div class="ctl-overlay" id="ctl-overlay" aria-hidden="true"><span><i class="keycap">W</i><i class="keycap">A</i><i class="keycap">S</i><i class="keycap">D</i> walk</span><span>&#128433;&#65039; look</span><span><i class="keycap">E</i> use</span><span><i class="keycap">V</i> view</span><span><i class="keycap">U</i> lock / free mouse</span></div>
+      <div class="crosshair"></div>
+      <div class="action-slot">
+        <div class="prompt" id="prompt" hidden></div>
+        <button class="action" id="action" hidden><span id="action-text">USE</span><kbd>E</kbd></button>
+      </div>
+    </div>
+  </section>
+
+  <!-- panels (menu, staff, shop, settings) -->
+  <div id="panel" class="panel-bg" hidden><div class="panel"><header><h2 id="panel-title"></h2><button class="btn icon" id="panel-close" aria-label="Close">&times;</button></header><div class="panel-body" id="panel-body"></div></div></div>
+  <!-- rename: the camera looks at the real sign; you type straight onto it -->
+  <div id="rename" class="rename" hidden>
+    <div class="rn-hint">Name your restaurant!</div>
+    <input id="rn-input" class="rn-input" maxlength="24" autocomplete="off" spellcheck="false">
+    <button class="rn-done" id="rn-done">Done</button>
   </div>
-  <div id="thumb" aria-hidden="true"><i></i></div>
-  <div id="banner"><b id="banA"></b><span id="banB"></span></div>
-  <div id="coach"><p id="coachText" aria-live="polite"></p><button aria-label="Turn the tips off">Hide tips</button></div>
+  <!-- a new restaurant: choose its look with the arrows (it can be changed later in the shop, upgrades stay) -->
+  <div id="design" class="rename" hidden>
+    <div class="rn-hint">Choose your restaurant's look</div>
+    <div class="design-pick"><button class="btn" id="dg-prev" aria-label="Previous look">◀</button><span id="dg-name"></span><button class="btn" id="dg-next" aria-label="Next look">▶</button></div>
+    <button class="btn" id="dg-view">See outside</button>
+    <button class="rn-done" id="dg-done">Start</button>
+  </div>
+  <!-- how to play: cards, one after the other -->
+  <div id="howto" class="howto" hidden><div class="ht-card"></div></div>
+  <div id="confirm" class="panel-bg" hidden><div class="panel small"><p id="confirm-text"></p><div class="row"><button class="btn ghost" id="confirm-no">Cancel</button><button class="btn danger" id="confirm-yes">Yes</button></div></div></div>
 
-
-  <section id="pause" class="panel">
-    <h2>Paused</h2>
-    <ul id="perkList"></ul>
-    <button id="bResume" class="big">Resume</button>
-    <button id="bPauseMap">World map</button>
-    <button class="bMute">Sound: on</button>
-    <button id="bQuit">Back to port</button>
-  </section>
-
-  <section id="result" class="panel">
-    <h2 id="resTitle"></h2><p id="resSub"></p>
-    <p id="resMate" hidden></p>
-    <ul id="resNews"></ul>
-    <dl id="resStats"></dl>
-    <p id="resNext"></p>
-    <button id="bAgain" class="big">Fight again</button>
-    <button id="bRollHere" hidden>Roll a fruit here</button>
-    <button id="bPort">Back to port</button>
-  </section>
-
-  <div id="white"></div>
-  <div id="fade"></div>
-  <script type="module" src="js/game.js"></script>
+  <script type="module" src="js/main.js?v=20261227a"></script>
 </body>
 </html>

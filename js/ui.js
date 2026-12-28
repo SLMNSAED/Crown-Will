@@ -1,191 +1,587 @@
-// Menus, HUD, keyboard, mouse and touch.
-import { drawMap, globe, pin, placeOf } from './map.js';
+import { dishIconUrl, stepsFor, ingredientCost, margin, STEP_LABEL } from './food.js';
+import { TUNING as T } from './tuning.js';
+import { Sound } from './sound.js';
+import * as THREE from './vendor/three.module.min.js';
+import { LOOK_KEYS, LOOK_LABEL } from './looks.js';
+import { REGION_NAMES } from './world.js';
+import { starRow } from './reviews.js';
+import { weatherIcon } from './weather.js';
+import { Daily } from './daily.js';
+import { goalSteps } from './goals.js';
+
 const $ = id => document.getElementById(id);
+export const clockText = min => { const m = Math.floor(min) % (24 * 60); return String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); };
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
-export const input = {
-  x: 0, y: 0, held: {}, buf: {}, keys: new Set(), stick: null,
-  press(a) { this.buf[a] = performance.now(); this.held[a] = true; }, release(a) { this.held[a] = false; },
-  peek(a) { return performance.now() - (this.buf[a] || -1e9) < 260; }, take(a) { const ok = this.peek(a); if (ok) this.buf[a] = -1e9; return ok; },
-  clear() { this.keys.clear(); this.held = {}; this.buf = {}; this.stick = null; this.x = this.y = 0; $('knob').style.transform = ''; $('stick').classList.remove('on'); },
-  poll() {
-    if (this.manual) return; const k = this.keys; let x = (k.has('KeyD') || k.has('ArrowRight')) - (k.has('KeyA') || k.has('ArrowLeft')), y = (k.has('KeyS') || k.has('ArrowDown')) - (k.has('KeyW') || k.has('ArrowUp'));
-    if (this.stick) { x = this.stick.x; y = this.stick.y; } const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; } this.x = x; this.y = y;
-  },
-};
-const KEY = { KeyJ: 'attack', Space: 'dash', KeyK: 'dash', ShiftLeft: 'dash', KeyL: 'special', KeyE: 'special', KeyR: 'special2', KeyF: 'form', KeyC: 'will', KeyX: 'impact', KeyQ: 'ult', KeyU: 'ult', Digit2: 'g2', Digit3: 'g3', Digit4: 'g4', Digit5: 'g5' };
-// the round buttons are for fingers only: they come with the first touch and go away as soon as a mouse or a keyboard is used
-const touchMode = on => { UI.touch = on; document.body.classList.toggle('touch', on); };
+export function showScreen(id) {
+  for (const s of document.querySelectorAll('.screen')) s.classList.toggle('show', s.id === id);
+}
 
-const swirl = c => {                                      // the fruit icon, drawn as SVG
-  const fruit = `<path d="M50 24c4-10 10-14 18-15" stroke="#5a3018" stroke-width="6" fill="none" stroke-linecap="round"/><path d="M58 17c8-9 21-9 28-3-7 9-20 11-28 3z" fill="#4fc25a" stroke="#1a1430" stroke-width="4"/><circle cx="50" cy="58" r="34" fill="${c}" stroke="#1a1430" stroke-width="5"/>` + [[38, 46], [62, 48], [49, 70], [27, 64], [73, 68]].map(([x, y]) => `<path d="M${x} ${y}m-8 0a8 8 0 1 1 8 8a5 5 0 1 1 0-9" fill="none" stroke="#fff" stroke-width="3.6" stroke-linecap="round"/>`).join('');
-  return `<svg viewBox="0 0 100 100" aria-hidden="true">${fruit}</svg>`;
-};
+// ---------------------------------------------------------------- world map: a PNG whose red channel is the country id
+export class MapView {
+  constructor(img, countries, cuisinesByIso, onSelect) {
+    this.countries = countries; this.byId = new Map(countries.map(c => [c.id, c])); this.cuisines = cuisinesByIso; this.onSelect = onSelect;
+    this.W = img.width; this.H = img.height;
+    const c = document.createElement('canvas'); c.width = this.W; c.height = this.H;
+    const x = c.getContext('2d'); x.drawImage(img, 0, 0);
+    const data = x.getImageData(0, 0, this.W, this.H).data;
+    this.ids = new Uint8Array(this.W * this.H);
+    for (let i = 0; i < this.ids.length; i++) this.ids[i] = data[i * 4];
+    this.base = $('map'); this.over = $('map-over'); this.wrap = $('map-wrap');
+    this.base.width = this.over.width = this.W; this.base.height = this.over.height = this.H;
+    this.paintBase();
+    this.zoom = 1; this.panX = 0; this.panY = 0; this.selected = null;
+    this.bindInput();
+    new ResizeObserver(() => this.fit()).observe(this.wrap);
+  }
 
-let A, bannerT, hudKey = '';
-export const UI = {
-  init(api) {
-    A = api; const click = (id, f) => $(id).addEventListener('click', () => { A.unlock(); A.play('click'); f(); });
-    click('bStart', A.startRun); click('bStory', () => this.map()); click('bStoryBack', () => this.map(this.mapBack)); click('bMapList', () => this.story()); click('bMapBack', () => this.closeMap()); click('bMapGlobe', () => this.globe(!this.ball)); click('bMap', () => A.openMap()); click('bPauseMap', () => { A.pause(false); A.openMap(); }); click('bHelp', () => this.help()); click('bHard', () => { A.save.hard = ((A.save.hard ?? 1) + 1) % A.LEVELS.length; A.store(); this.title(A.save); }); click('bHelpBack', () => this.title(A.save)); click('bHelpAgain', () => { A.forget(); $('bHelpAgain').textContent = 'The tips will come again'; }); click('bWill', () => this.will()); click('bWillBack', () => this.title(A.save)); click('bStand', () => A.act()); click('bRollHere', () => A.resultRoll()); $('coach').addEventListener('click', () => { A.save.tut.off = 1; A.store(); this.coach(null); }); $('dream').addEventListener('click', () => this.dreamEnd?.()); click('bShop', () => this.shop()); click('bCup', () => A.cup()); click('bEndless', () => A.endless()); click('bFriend', () => this.room({})); click('bRoomOpen', () => A.coop().open()); click('bRoomJoin', () => A.coop().join($('roomIn').value)); click('bRoomGo', () => A.coop().start()); click('bRoomBack', () => { A.coop().leave(); this.title(A.save); }); $('roomIn').addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') $('bRoomJoin').click(); }); click('bNew', () => A.newGame()); click('bLearn', () => A.startTutor()); click('bHelpTutor', () => A.startTutor()); click('bLesSkip', () => A.skipLesson()); click('bFruits', () => this.fruits()); click('bCrew', () => this.crew()); click('bCrewBack', () => this.title(A.save)); click('bWanted', () => this.wanted()); click('bFilmSkip', () => this.filmStop?.()); $('film').addEventListener('click', e => { if (e.target.id !== 'bFilmSkip') this.said?.(); }); click('bWantedGo', () => { const f = this.wantedGo; cancelAnimationFrame(this.wantedT); this.wantedGo = null; f ? f() : this.title(A.save); }); $('talk').addEventListener('click', e => { if (e.target.id !== 'bSkip' && !$('talkOpts').children.length) this.said?.(); }); click('bSkip', () => this.skip?.()); click('bRoll', () => this.roll()); click('bFruitGo', () => A.startRun()); click('bFruitBack', () => this.fruitBack ? this.fruitBack.go() : this.title(A.save)); click('bShopBack', () => this.title(A.save)); click('bPause', () => A.pause(true)); click('bHelm', () => A.deckOrHelm()); click('bDeck', () => A.deckOrHelm()); click('bPilot', () => input.press('form')); click('bFox', () => input.press('will')); click('bResume', () => A.pause(false)); click('bQuit', () => { A.pause(false); A.toTitle(); });
-    click('bAgain', () => this.more ? this.more() : A.retry()); click('bPort', () => A.toTitle());
-    const mute = () => { const m = A.save.muted; for (const e of document.querySelectorAll('.bMute')) e.textContent = m ? 'Sound: off' : 'Sound: on'; }; mute();
-    for (const e of document.querySelectorAll('.bMute')) e.addEventListener('click', () => { A.unlock(); A.mute(); mute(); });
-    addEventListener('keydown', e => {
-      touchMode(false); if (document.body.dataset.screen === 'film') { if (!e.repeat) { if (e.code === 'Escape') { e.preventDefault(); this.filmStop?.(); } else if (['Space', 'Enter', 'KeyJ', 'KeyE'].includes(e.code)) { e.preventDefault(); this.said?.(); } } return; } if (document.body.dataset.screen === 'hat') { if (!e.repeat && ['Space', 'Enter', 'KeyJ', 'KeyE', 'Escape'].includes(e.code)) { e.preventDefault(); this.dreamEnd?.(); } return; }
-      if (e.code === 'Escape' || (e.code === 'KeyM' && document.body.dataset.screen === 'map')) { const b = { map: 'bMapBack', wanted: 'bWantedGo', fruit: 'bFruitBack', story: 'bStoryBack', will: 'bWillBack', help: 'bHelpBack', room: 'bRoomBack', crew: 'bCrewBack', shop: 'bShopBack', card: 'bCardLast' }[document.body.dataset.screen]; if (b) { if (!e.repeat && !$(b).disabled) $(b).click(); return; } }
-      if (e.code === 'Escape' || e.code === 'KeyP') { if (!e.repeat) document.body.dataset.screen === 'pause' ? A.pause(false) : A.pause(true); return; }
-      const s = document.body.dataset.screen; if (s === 'talk') { const o = $('talkOpts').children; if (o.length) o[+e.code.replace(/^Digit([123])$/, '$1') - 1]?.click(); else if (['Space', 'Enter', 'KeyJ', 'KeyE'].includes(e.code) && !e.repeat) { e.preventDefault(); $('talkBox').click(); } return; }
-      if (s !== 'hud' && s !== 'sail' && s !== 'deck') return; if (e.code === 'KeyM' && !e.repeat) return A.openMap(); if (e.code === 'KeyG' && !e.repeat) return A.act(); if (/^Arrow|Space/.test(e.code)) e.preventDefault(); input.keys.add(e.code); if (KEY[e.code] && !e.repeat) input.press(KEY[e.code]);
+  hasMenu(id) { const c = this.byId.get(id); return !!(c && this.cuisines.get(c.iso3)); }
+
+  paintBase() {
+    const ctx = this.base.getContext('2d'), img = ctx.createImageData(this.W, this.H), d = img.data, ids = this.ids, W = this.W;
+    for (let i = 0; i < ids.length; i++) {
+      const id = ids[i]; let r, g, b;
+      if (!id) { r = 42; g = 111; b = 151; }
+      else if (this.hasMenu(id)) { const k = (id * 37) % 5; r = 233 - k * 6; g = 196 - k * 8; b = 106 - k * 5; }
+      else { r = 140; g = 150; b = 140; }
+      // borders between countries
+      const x = i % W;
+      if (id && ((x + 1 < W && ids[i + 1] !== id) || (i + W < ids.length && ids[i + W] !== id))) { r *= 0.7; g *= 0.7; b *= 0.7; }
+      d[i * 4] = r; d[i * 4 + 1] = g; d[i * 4 + 2] = b; d[i * 4 + 3] = 255;
+    }
+    ctx.putImageData(img, 0, 0);
+  }
+
+  // fill the wrapper width (portrait) or fit inside it (landscape), keep the aspect
+  fit() {
+    const w = this.wrap.clientWidth, h = this.wrap.clientHeight;
+    if (!w || !h) return;
+    this.fitScale = Math.min(w / this.W, h / this.H);          // zoom 1 = the whole world
+    if (!this.fitted) {
+      // first view: fill the box (no empty bands) and centre on Africa / Europe / Asia
+      this.fitted = true;
+      this.zoom = Math.min(6, Math.max(1, Math.max(w / (this.W * this.fitScale), h / (this.H * this.fitScale))));
+      this.centerOn({ lon: 25, lat: 18 });
+      return;
+    }
+    this.clampPan(); this.apply();
+  }
+  get scale() { return this.fitScale * this.zoom; }
+  clampPan() {
+    const w = this.wrap.clientWidth, h = this.wrap.clientHeight, sw = this.W * this.scale, sh = this.H * this.scale;
+    this.panX = sw <= w ? (w - sw) / 2 : Math.min(0, Math.max(w - sw, this.panX));
+    this.panY = sh <= h ? (h - sh) / 2 : Math.min(0, Math.max(h - sh, this.panY));
+  }
+  apply() {
+    const t = `translate(${this.panX}px, ${this.panY}px) scale(${this.scale})`;
+    this.base.style.transform = this.over.style.transform = t;
+  }
+  zoomBy(k, cx, cy) {
+    const r = this.wrap.getBoundingClientRect();
+    cx = cx ?? r.left + r.width / 2; cy = cy ?? r.top + r.height / 2;
+    const mx = (cx - r.left - this.panX) / this.scale, my = (cy - r.top - this.panY) / this.scale;
+    this.zoom = Math.min(6, Math.max(1, this.zoom * k));
+    this.panX = cx - r.left - mx * this.scale; this.panY = cy - r.top - my * this.scale;
+    this.clampPan(); this.apply();
+  }
+  centerOn(c) {
+    const p = this.toPx(c), w = this.wrap.clientWidth, h = this.wrap.clientHeight;
+    this.panX = w / 2 - p.x * this.scale; this.panY = h / 2 - p.y * this.scale; this.clampPan(); this.apply();
+  }
+  toPx(c) { return { x: (c.lon + 180) / 360 * this.W, y: (85 - c.lat) / (85 + 58) * this.H }; }
+
+  bindInput() {
+    const pts = new Map(); let start = null, pinch = null;
+    this.wrap.addEventListener('pointerdown', e => { if (e.target.closest('.map-zoom')) return; this.wrap.setPointerCapture(e.pointerId); pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); start = { x: e.clientX, y: e.clientY, px: this.panX, py: this.panY, moved: false }; if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), z: this.zoom }; } });
+    this.wrap.addEventListener('pointermove', e => {
+      if (!pts.has(e.pointerId)) return; pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (pts.size === 2 && pinch) { const [a, b] = [...pts.values()], d = Math.hypot(a.x - b.x, a.y - b.y); this.zoomBy(pinch.z * d / pinch.d / this.zoom, (a.x + b.x) / 2, (a.y + b.y) / 2); start.moved = true; return; }
+      if (!start) return;
+      const dx = e.clientX - start.x, dy = e.clientY - start.y;
+      if (Math.hypot(dx, dy) > 8) start.moved = true;
+      if (start.moved) { this.panX = start.px + dx; this.panY = start.py + dy; this.clampPan(); this.apply(); }
     });
-    addEventListener('keyup', e => { input.keys.delete(e.code); if (KEY[e.code]) input.release(KEY[e.code]); }); addEventListener('blur', () => input.clear());
-    const v = $('view'); for (const o of [v, $('pads')]) o.addEventListener('contextmenu', e => e.preventDefault());      // a long press on a button must not open the menu of the phone
-    v.addEventListener('pointerdown', e => {
-      if (e.pointerType === 'mouse') { input.press(e.button === 2 ? 'special' : 'attack'); return; }
-      if (input.stick || e.clientX > innerWidth * .55) return; input.stick = { id: e.pointerId, ox: e.clientX, oy: e.clientY, x: 0, y: 0 }; v.setPointerCapture(e.pointerId); const s = $('stick'); s.style.left = e.clientX + 'px'; s.style.top = e.clientY + 'px'; s.classList.add('on');
-    });
-    addEventListener('pointerdown', e => touchMode(e.pointerType !== 'mouse'), true);
-    addEventListener('pointermove', e => { if (e.pointerType === 'mouse' && (e.movementX || e.movementY) && !input.stick) touchMode(false); const s = input.stick; if (!s || e.pointerId !== s.id) return; let x = (e.clientX - s.ox) / 48, y = (e.clientY - s.oy) / 48; const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; } s.x = l < .15 ? 0 : x; s.y = l < .15 ? 0 : y; $('knob').style.transform = `translate(${x * 40}px,${y * 40}px)`; });
-    const up = e => { if (e.pointerType === 'mouse') { input.release('attack'); input.release('special'); } if (input.stick?.id === e.pointerId) { input.stick = null; $('stick').classList.remove('on'); $('knob').style.transform = ''; } }; addEventListener('pointerup', up); addEventListener('pointercancel', up);
-    for (const b of document.querySelectorAll('[data-act]')) { const a = b.dataset.act; b.addEventListener('pointerdown', e => { e.preventDefault(); input.press(a); b.classList.add('down'); }); for (const n of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(n, () => { input.release(a); b.classList.remove('down'); }); }
-    touchMode(matchMedia('(pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches);
-  },
-  loading(p) { $('loadMsg').textContent = `Raising the sails... ${Math.round(p * 100)}%`; },
-  // Boro at the helm: other buttons and other names on them
-  pilot(has, on) { document.body.classList.toggle('raid', on); $('bPilot').hidden = !has; $('bPilot').innerHTML = (on ? 'Steer yourself' : 'Boro steers') + ' <kbd>F</kbd>'; if (has) { document.querySelector('.pA').textContent = on ? 'Fight' : 'Fire'; } document.querySelector('.pR').textContent = on ? 'Board' : 'Power 2'; document.querySelector('.pU').textContent = on ? 'Together' : 'Ultimate'; this.raidK = ''; },
-  raid(jump, rage, near) { const k = [jump.toFixed(2), rage.toFixed(2), near].join(); if (k === this.raidK) return; this.raidK = k; for (const [a, c] of [['special2', near ? jump : 1], ['ult', 1 - rage]]) for (const b of document.querySelectorAll(`#raid [data-r=${a}], #pads [data-act=${a}]`)) b.style.setProperty('--cd', c); $('raid').classList.toggle('full', rage >= 1); },
-  show(s) { document.querySelector('.pD').textContent = s === 'sail' ? 'Boost' : 'Dash'; document.querySelector('.pA').textContent = s === 'sail' ? 'Fire' : s === 'deck' ? 'Hit' : A.fruit()?.style === 'sword' ? 'Slash' : 'Fight'; document.body.dataset.screen = s; },
-  title(s) {
-    $('bHard').textContent = 'Difficulty: ' + A.LEVELS[s.hard ?? 1].name; A.dress(); this.more = null; this.fruitBack = this.mapBack = null; $('bWill').hidden = !A.powers().crown; const ch = A.STAGES[s.cleared]; $('best').textContent = ch ? `Chapter ${ch.i + 1} of ${A.STAGES.length}: ${ch.title}` : `All chapters so far finished  ·  Best score ${s.bestScore.toLocaleString('en')}`; $('bStart').textContent = s.cleared || s.bestScore ? 'Sail on' : 'Begin the story'; const f = A.FRUITS[s.fruit]; $('myFruit').innerHTML = f ? swirl(f.color) + `<span>${f.name}</span>` : 'Roll your fruit'; $('crewN').textContent = A.joined().length; $('bWanted').hidden = !s.cleared; $('bNew').hidden = !s.cleared && !A.oldVoyage(); $('bCup').hidden = !A.cupOpen(); $('bEndless').hidden = !A.endlessOpen(); $('bEndless').innerHTML = 'Endless' + (s.endless?.wave ? ` <span>Wave ${s.endless.wave}</span>` : ''); $('bShop').classList.toggle('gift', Object.entries(A.OUTFITS).some(([k, o]) => !s.outfits[k] && s.cleared >= o.at && s.coins >= o.cost)); $('bFruits').classList.toggle('gift', s.tickets > 0); for (const e of document.querySelectorAll('.purse')) e.textContent = s.coins.toLocaleString('en'); this.show('title'); },
-  // ---- the fruit roll
-  fruits(res, back) {
-    if (back) this.fruitBack = back; const B = this.fruitBack; $('bFruitBack').textContent = B ? B.label : 'Back'; const s = A.save, first = !Object.keys(s.fruits).length; $('fruitTip').textContent = first ? 'Step 1: press "Free roll". The fruit that stops in the gold frame is yours.' : !s.cleared && s.wins === 0 && !B ? 'Step 2: this is your fruit and its powers. Press "Set sail" to begin. You get a free roll for every new island, and more rolls cost coins.' : ''; $('bRoll').classList.toggle('call', first); $('bFruitGo').classList.toggle('call', !!$('fruitTip').textContent && !first); const f = A.FRUITS[s.fruit], free = s.tickets > 0; for (const e of document.querySelectorAll('.purse')) e.textContent = s.coins.toLocaleString('en');
-    $('bRoll').textContent = free ? (s.tickets > 1 ? `Free roll (${s.tickets})` : 'Free roll') : `Roll: ${A.ROLL_COST} coins`; $('bRoll').disabled = !free && s.coins < A.ROLL_COST; $('bFruitGo').hidden = !f || !!B;
-    $('odds').textContent = Object.values(A.RARITY).map(r => `${r.name} ${r.p}%`).join('  ·  ');
-    if (!res) { const ids = Object.keys(A.FRUITS), c = Math.max(0, ids.indexOf(s.fruit)); this.strip(Array.from({ length: 13 }, (_, i) => ids[(i + c + ids.length - 6) % ids.length]), 6); }      // your own fruit sits in the middle
-    const R = f && A.RARITY[f.rarity], l = s.fruits[s.fruit]; $('fruitInfo').className = res ? 'show' : ''; $('fruitInfo').style.setProperty('--c', f ? f.color : '#fff');
-    $('fruitInfo').innerHTML = f ? `<strong>${f.name}</strong> <em style="background:${R.color}">${R.name}</em> <em>Level ${l}</em>${res ? `<i>${res.fresh ? 'New fruit!' : res.back ? `Already at full power: ${res.back} coins back` : 'Power up! Your fruit grew stronger'}</i>` : ''}<p>${A.STYLES[f.style]}. ${f.passive(f.pct[0])}.</p><ol class="ladder">${[[0, 'E', f.move], [5, 'R', f.move2], [0, 'Q', f.ult], ...(f.drives ? [[11, 2], [12, 3], [19, 4], [21, 5]].map(([c, n]) => [c, n, `${f.drives[n - 2]}: ${A.GEARS[n].move[0]}, ${A.GEARS[n].move2[0]}, ${A.GEARS[n].ult}`]).concat([[21, '5 F', f.awake]]) : [[f.form ? 0 : 11, 'F', `${f.form || 'Awakening'}: ${f.woke[0][0]} (E)`], [12, 'F R', f.woke[1][0]], [19, 'F F', f.awake], [21, 'F Q', `${f.ult} ends with ${f.woke[0][0]}`]])].map(([c, k, n]) => `<li class="${s.cleared >= c ? 'on' : ''}"><kbd>${k}</kbd>${n}${s.cleared >= c ? '' : `<small>Chapter ${c}</small>`}</li>`).join('')}</ol>` : '<p>Every pirate legend starts with one strange fruit. Roll to find yours and gain its power.</p>';
-    $('bag').replaceChildren(...Object.entries(A.FRUITS).map(([k, x]) => { const n = s.fruits[k] || 0, b = document.createElement('button'); b.className = 'slot' + (k === s.fruit ? ' on' : ''); b.disabled = !n; b.title = n ? x.name : `${A.RARITY[x.rarity].name} fruit, not found yet`; b.setAttribute('aria-label', b.title); b.style.setProperty('--c', A.RARITY[x.rarity].color); b.innerHTML = swirl(n ? x.color : '#4a4560') + `<u>${n ? 'Lv ' + n : '?'}</u>`; b.onclick = () => { if (this.rolling) return; s.fruit = k; A.store(); A.play('pick'); this.fruits(); }; return b; })); this.show('fruit');
-  },
-  strip(list, at) { const e = $('strip'); e.innerHTML = list.map(k => `<div style="--c:${A.RARITY[A.FRUITS[k].rarity].color}">${swirl(A.FRUITS[k].color)}</div>`).join(''); e.style.transition = 'none'; e.style.transform = `translateX(${-(at + .5) * 112}px)`; },
-  roll() {
-    if (this.rolling) return; const r = A.roll(); if (!r) return; this.rolling = true; const ids = Object.keys(A.FRUITS), list = Array.from({ length: 44 }, () => ids[Math.floor(Math.random() * ids.length)]); list[37] = r.k;
-    for (const b of ['bRoll', 'bFruitGo', 'bFruitBack']) $(b).disabled = true; $('fruitInfo').className = ''; $('fruitInfo').innerHTML = '<p>The sea is choosing...</p>'; $('reel').className = ''; this.strip(list, 3); const e = $('strip'); e.offsetWidth; e.style.transition = 'transform 3.6s cubic-bezier(.12,.72,.12,1)'; e.style.transform = `translateX(${-(37.5 + (Math.random() - .5) * .5) * 112}px)`;
-    for (let i = 0; i < 22; i++) setTimeout(() => A.play('click'), 3300 * (1 - (1 - i / 22) ** .42));
-    setTimeout(() => { this.rolling = false; e.style.transition = 'none'; e.style.transform = 'translateX(-4200px)'; $('bFruitBack').disabled = $('bFruitGo').disabled = false; $('reel').className = 'hit'; $('reel').style.setProperty('--c', A.FRUITS[r.k].color); A.play(['epic', 'legendary', 'godly'].includes(A.FRUITS[r.k].rarity) ? 'win' : 'pick'); if (['legendary', 'godly'].includes(A.FRUITS[r.k].rarity)) A.play('ult'); this.fruits(r); }, 3750);
-  },
-  // ---- talking and the crew
-  talk(t, answer, skip) {
-    $('talkImg').src = A.FACES[t.who]; $('talkName').textContent = t.name; $('talkRole').textContent = t.role; $('talkText').textContent = t.text; this.skip = skip; let used = false; const pick = k => { if (!used) { used = true; A.play('click'); answer(k); } }; this.said = () => pick(-1);
-    const list = (t.options || []).map((o, k) => [o, k]); if (t.right != null) list.sort(() => Math.random() - .5); $('talkText').hidden = t.text === '...'; $('talkOpts').replaceChildren(...list.map(([o, k]) => { const b = document.createElement('button'); b.textContent = o; b.onclick = e => { e.stopPropagation(); pick(k); }; return b; })); $('talkMore').hidden = !!list.length; const b = $('talkBox'); b.style.animation = 'none'; b.offsetWidth; b.style.animation = ''; this.show('talk');
-  },
-  crew() {
-    const s = A.save, have = A.joined(); $('crewHint').textContent = have.length ? `Choose up to ${A.TEAM} who fight beside you (${s.team.length} chosen). At the last battle more of them join in.` : 'You sail alone. Help the people on the islands, and they may join you.';
-    $('crewList').replaceChildren(...A.STAGES.filter(x => x.mate).map(x => { const C = A.CREW[x.mate], on = have.includes(x.mate), b = document.createElement('button'); b.className = 'mate' + (s.team.includes(x.mate) ? ' on' : '') + (on ? '' : ' far'); b.disabled = !on; b.style.setProperty('--c', C.color); b.setAttribute('aria-pressed', s.team.includes(x.mate)); b.innerHTML = `<img src="${A.FACES[x.mate]}" alt=""><span><strong>${on ? C.name : '???'}</strong><em>${C.role}</em><small>${on ? `<b>${C.skill}:</b> ${C.text}${this.level(x.mate)}` : `Waits on ${x.name}`}</small></span>`; b.onclick = () => { const i = s.team.indexOf(x.mate); if (i >= 0) s.team.splice(i, 1); else { if (s.team.length >= A.TEAM) s.team.shift(); s.team.push(x.mate); } A.store(); A.play('pick'); this.crew(); }; if (!on) return b; const M = A.MATE_WILL[x.mate], w = document.createElement('div'), old = document.createElement('button'), P = A.PAST[x.mate]; w.className = 'mateBox'; old.className = 'mateWill' + (s.past[x.mate] ? '' : ' gift'); old.innerHTML = `<b>${C.name}'s past</b><em>${s.past[x.mate] ? 'Again: ' : 'Watch and fight: '}${P.title}</em>`; old.onclick = () => { A.play('click'); A.past(x.mate); }; w.append(b, old); if (!M) return w; const l = s.mates[x.mate] || 0, t = document.createElement('button'); t.className = 'mateWill'; t.disabled = true; t.innerHTML = `<b>${M.kind}, level ${l}</b><small>${l ? M.levels[l - 1].join(': ') : 'Not learned yet'}</small><em>${l > 2 ? 'Mastered' : `Grows after chapter ${A.MATE_OPEN[l + 1]}`}</em>`; w.append(t); return w; })); this.show('crew');
-  },
-  // how far a crewmate has come: they learn by fighting beside you
-  level(id) { const s = A.save, x = s.xp[id] || 0, l = A.rankOf(x), M = A.MATE_MOVES[id], a = A.xpFor(l), b = A.xpFor(l + 1), full = l >= A.MAX_RANK, row = (at, t) => `<u class="${l >= at ? 'on' : ''}">${l >= at ? '' : `Level ${at}: `}${t}</u>`; return `<span class="lv"><b>Level ${l}</b><i style="--k:${full ? 1 : ((x - a) / (b - a)).toFixed(2)}"></i></span>${row(A.RANK_ULT, 'Ultimate: ' + M.ult)}${row(A.RANK_SKILL, 'Second move: ' + M.skill2)}${id === 'mira' ? `<u class="${s.cleared >= A.CLOUD_AT ? 'on' : ''}">${s.cleared >= A.CLOUD_AT ? 'Rumble, the storm cloud, flies with her' : 'Somebody is waiting for her in chapter 20'}</u>` : ''}`; },
-  // ---- the Wanted posters. from = the old bounty, when a captain was just beaten: the number runs up
-  wanted(from = null, go = null) {
-    const c = A.save.cleared, H = A.poster('hero', c), card = (P, id, big) => `<div class="poster${big ? ' big' : ''}"><b>WANTED</b><img src="${A.FACES[id]}" alt=""><strong>${P.name}</strong><i>${big && from !== null ? from.toLocaleString('en') : P.sum.toLocaleString('en')}</i><small>crowns</small>${big ? `<em>${H.text}</em>` : ''}</div>`;
-    this.wantedGo = go; $('wantedBox').innerHTML = card(H, 'hero', true) + `<div class="posters">${A.joined().map(id => card(A.poster(id, c), id)).join('')}</div>`; $('wantedTip').textContent = go ? 'The Crown has printed new posters.' : A.chasers(c); $('bWantedGo').textContent = go ? 'Go on' : 'Back'; this.show('wanted'); if (from === null) return;
-    const e = $('wantedBox').querySelector('i'), t0 = performance.now(), P = $('wantedBox').firstElementChild; let n = 0; const run = t => { const k = Math.max(0, Math.min(1, (t - t0 - 500) / 1300)); e.textContent = (Math.round((from + (H.sum - from) * (1 - (1 - k) ** 3)) / 1e3) * 1e3).toLocaleString('en'); if (k && k < 1 && n++ % 5 === 0) A.play('click'); if (k < 1) this.wantedT = requestAnimationFrame(run); else { e.textContent = H.sum.toLocaleString('en'); P.classList.add('stamp'); A.play('heavy'); A.play('coin'); } }; this.wantedT = requestAnimationFrame(run);
-  },
-  // ---- the story so far
-  story() {
-    const s = A.save, l = []; A.SAGAS.forEach((g, k) => { const h = document.createElement('h3'); h.textContent = g; l.push(h); for (const c of A.STAGES.filter(x => x.saga === k)) { const b = document.createElement('button'), done = c.i < s.cleared, now = c.i === s.cleared; b.className = 'chap' + (now ? ' now' : ''); b.disabled = !done && !now; b.innerHTML = `<b>${c.i + 1}</b><span><strong>${done || now ? c.title : '???'}</strong><small>${done || now ? `${c.name}: ${done ? c.bossName + ' beaten' : 'you are here'}` : 'Not reached yet'}</small></span>`; b.onclick = () => { A.play('click'); now ? A.startRun() : A.visit(c.i); }; const F = [c.open, c.film].flat().filter(Boolean); if (F.length && (done || (now && s.seen[c.id]))) { const w = document.createElement('div'); w.className = 'chapBox'; w.append(b, ...F.filter(f => done || f === c.open).map((f, n) => { const m = document.createElement('button'); m.className = 'again'; m.textContent = n ? 'Second scene' : 'Watch the scene'; m.onclick = () => { A.play('click'); A.replay(f); }; return m; })); l.push(w); } else l.push(b); } });
-    const S = Object.entries(A.STONES), n = S.filter(([k]) => s.stones[k]).length; if (A.STAGES.some(c => A.STONES[c.id] && c.i < s.cleared)) { const h = document.createElement('h3'); h.textContent = `The old stones: ${n} of ${S.length}`; l.push(h, ...S.map(([k, x], i) => { const e = document.createElement('div'), on = s.stones[k], c = A.STAGES.find(c => c.id === k); e.className = 'stone' + (on ? ' on' : ''); e.innerHTML = `<strong>${on ? `${i + 1}. ${x.title}` : '???'}</strong><small>${on ? x.text[0] : c.i < s.cleared ? `Hidden on ${c.name}` : 'On an island you have not finished yet'}</small>`; return e; })); }
-    $('storyList').replaceChildren(...l); this.show('story'); $('storyList').querySelector('.now')?.scrollIntoView({ block: 'center' });
-  },
-  // ---- the world map, the wills and the help page
-  map(back = null) {
-    this.mapBack = back; const s = A.save, last = A.STAGES.length - 1, here = A.whereAmI(), now = Math.max(0, Math.min(here.sea ? s.cleared : here.i, last)); $('mapBox').innerHTML = drawMap(A.STAGES, s.cleared); this.globe(false); this.show('map'); const at = pin($('mapBox').firstElementChild, A.STAGES, here, A.FACES.hero), nm = i => i < 0 ? 'the home port' : A.STAGES[i].name;
-    $('mapHere').innerHTML = `<b>You are here:</b> ${here.sea ? `at sea, ${nm(here.i - 1)} to ${nm(here.i)}` : here.i < 0 ? 'the home port' : `${here.i + 1}. ${nm(here.i)}`}` + (s.cleared <= last ? `<span><b>Next goal:</b> ${s.cleared + 1}. ${nm(s.cleared)}</span>` : '<span>All 24 chapters are done</span>');
-    for (const e of $('mapBox').querySelectorAll('.spot')) { const f = () => { A.play('click'); this.spot(+e.dataset.i); }; e.addEventListener('click', f); e.addEventListener('keydown', k => { if (k.key === 'Enter') f(); }); }
-    this.spot(now); const b = $('mapBox'); b.scrollLeft = at[0] / 1200 * b.scrollWidth - b.clientWidth / 2; b.scrollTop = at[1] / 640 * b.scrollHeight - b.clientHeight / 2;
-  },
-  dress() { A.dress(); },
-  closeMap() { this.globe(false); const f = this.mapBack; this.mapBack = null; f ? f() : this.title(A.save); },
-  spot(i) {
-    const c = A.STAGES[i], s = A.save, done = i < s.cleared, now = i === s.cleared, known = done || now; for (const e of $('mapBox').querySelectorAll('.spot')) e.classList.toggle('sel', +e.dataset.i === i);
-    $('mapText').innerHTML = `<strong>${known ? `${i + 1}. ${c.name}` : 'Unknown island'}</strong><span>${placeOf(c, i)}. ${known ? `${c.title}. ${done ? c.bossName + ' is beaten.' : 'Your next goal.'}` : 'Finish the islands before it first.'}${known && A.STANDS.includes(c.id) ? ' <b>Fruit stand here.</b>' : ''}</span>`;
-    const b = $('bMapGo'); b.hidden = !known || !!this.mapBack; b.textContent = now ? 'Sail there' : 'Visit again'; b.onclick = () => { A.unlock(); A.play('click'); this.mapBack = null; now ? A.startRun() : A.visit(i); };
-  },
-  globe(on) { this.ball?.(); this.ball = null; $('globe').hidden = !on; $('mapBox').hidden = !!on; $('bMapGlobe').textContent = on ? 'Flat map' : 'Globe'; if (on) this.ball = globe($('globe'), A.STAGES, A.save.cleared); },
-  will() {
-    const p = A.powers();
-    $('willList').replaceChildren(...Object.entries(A.WILLS).map(([k, w]) => { const e = document.createElement('div'), l = p[k], b = document.createElement('button'); e.className = 'willCard'; e.style.setProperty('--c', w.color); e.innerHTML = `<h3>${w.name}</h3><p>${w.about}</p><ol>${w.levels.map(([a, t], i) => `<li class="${i < l ? 'on' : ''}"><b>${i + 1}. ${a}</b> ${t}</li>`).join('')}</ol>`; b.textContent = l >= w.levels.length ? 'Mastered' : `${l ? 'Grows' : 'Learned'} in the fight of chapter ${A.willNext(k, l)}`; b.disabled = true; e.append(b); return e; })); this.show('will');
-  },
+    const up = e => { if (!pts.has(e.pointerId)) return; pts.delete(e.pointerId); if (pts.size < 2) pinch = null; if (start && !start.moved && pts.size === 0) this.tapAt(e.clientX, e.clientY); if (!pts.size) start = null; };
+    this.wrap.addEventListener('pointerup', up); this.wrap.addEventListener('pointercancel', up);
+    this.wrap.addEventListener('wheel', e => { e.preventDefault(); this.zoomBy(e.deltaY < 0 ? 1.2 : 1 / 1.2, e.clientX, e.clientY); }, { passive: false });
+    $('map-in').onclick = () => this.zoomBy(1.5); $('map-out').onclick = () => this.zoomBy(1 / 1.5);
+  }
 
-  help() { $('bHelpAgain').textContent = 'Show the tips again while I play'; this.show('help'); },
-  coach(html, ok) { const e = $('coach'); clearTimeout(this.coachT); if (html) { $('coachText').innerHTML = html; e.className = 'on'; } else if (ok) { e.className = 'on ok'; $('coachText').textContent = 'Well done!'; this.coachT = setTimeout(() => { e.className = ''; }, 800); } else e.className = ''; },
-  stand(on) { if (on !== this.standOn) { this.standOn = on; $('bStand').hidden = !on; if (on) $('bStand').innerHTML = `${on} <kbd>G</kbd>`; } },
-  goal(t) { $('goal').textContent = t || ''; $('goal').hidden = !t; },
-  toast2(m) { const e = $('toast2'); clearTimeout(this.t2); e.textContent = m; e.className = ''; e.offsetWidth; e.className = 'on'; this.t2 = setTimeout(() => { e.className = ''; }, 4200); },
-  // the three small tasks of the island
-  tasks(bits) { const e = $('tasks'); e.hidden = bits == null; if (bits == null) return; e.innerHTML = '<b>Island tasks</b>' + ['Find the hidden treasure', 'Free the prisoners', 'Help a villager (!)'].map((t, i) => `<li class="${bits >> i & 1 ? 'on' : ''}">${t}</li>`).join(''); },
-  // the small picture when somebody of the crew uses the ultimate
-  mateCut(id, name, move, color) { const e = $('mateCut'); clearTimeout(this.mcT); e.style.setProperty('--c', color); e.innerHTML = `<img src="${A.FACES[id]}" alt=""><span><i>${name}</i><b>${move}!</b></span>`; e.className = ''; e.offsetWidth; e.className = 'on'; this.mcT = setTimeout(() => { e.className = ''; }, 1700); },
-  // ---- a scene of the story: name and text at the bottom, a tap goes on
-  movie(who, text, go, stop, name) { $('filmName').textContent = name || ''; $('filmText').textContent = text; $('filmSay').className = who === 'log' ? 'log' : ''; $('filmSay').hidden = !text; this.said = go; this.filmStop = stop; this.show('film'); },
-  white(k) { const e = $('white'); e.style.transition = 'none'; e.style.opacity = k * 2; requestAnimationFrame(() => requestAnimationFrame(() => { e.style.transition = ''; e.style.opacity = ''; })); },
-  dream(end) { this.dreamEnd = end; this.show('hat'); },
-  flash(f) { const e = $('white'); e.className = 'on'; setTimeout(() => { f(); setTimeout(() => e.className = '', 500); }, 900); },
-  shipHp(k) { $('shipFill').style.transform = `scaleX(${Math.min(1, k)})`; $('shipBar').classList.toggle('low', k < .35); },
-  // ---- sailing
-  deck(on) { if (on) { $('bHelm').innerHTML = (A.G.crew.some(m => m.id === 'boro') ? 'Boro, take the helm!' : 'Take the helm') + ' <kbd>E</kbd>'; this.sail(false); this.show('deck'); this.care({}); this.way(''); } },
-  way(t) { if (this.wayT !== t) { this.wayT = t; $('way').textContent = t; } },
-  care(c, J) { const T = { tuft: '+20% HP', food: '+Speed', song: 'Gold bar 60%', flowers: '+20% coins', train: '+12% damage', ship: 'Ship +3', guns: 'Fast cannons', helm: 'Fast ship' }, l = Object.keys(T).filter(k => c[k]); $('care').replaceChildren(...l.map(k => { const e = document.createElement('li'); e.textContent = T[k]; if (J?.key === k) e.className = 'new'; return e; })); },
-  dark(sec, color = '#0c0820', k = .55) { const e = $('dusk'); clearTimeout(this.duskT); e.style.background = color; e.style.opacity = k; this.duskT = setTimeout(() => { e.style.opacity = 0; }, sec * 1000); }, toon() { this.dark(1.6, '#ff8ad8', .22); }, cine(on) { if (on !== this.film) { this.film = on; document.body.classList.toggle('cine', on); } },
-  sail(on) { $('bDeck').hidden = !A.G.crew.length; if (on) { this.show('sail'); if (document.body.classList.contains('raid')) document.querySelector('.pA').textContent = 'Fight'; } while ($('tags').children.length < A.STAGES.length + 1) $('tags').append(document.createElement('div')); for (let i = 0; i <= A.STAGES.length; i++) this.tag(i, null); $('toast').className = ''; },
-  tag(i, t) { const e = $('tags').children[i]; if (!t) { e.className = ''; return; } e.className = 'on ' + (t.next ? 'next ' : '') + t.dir; e.style.transform = `translate(${t.x.toFixed(1)}px,${t.y.toFixed(1)}px) translate(-50%,-50%)`; if (e.dataset.s !== t.name + t.sub) { e.dataset.s = t.name + t.sub; e.innerHTML = `<b>${t.name}</b><span>${t.sub}</span>`; } },
-  toast(m, sec = 2.4) { const e = $('toast'); e.className = ''; e.offsetWidth; e.style.animationDuration = sec + 's'; e.textContent = m; e.className = 'on'; },
-  fade(f) { const e = $('fade'); e.className = 'on'; setTimeout(() => { f(); e.className = ''; }, 450); },
-  shop() {
-    const s = A.save; for (const e of document.querySelectorAll('.purse')) e.textContent = s.coins.toLocaleString('en');
-    $('shopList').replaceChildren(...Object.entries(A.SHOP).map(([k, it]) => { const l = s.shop[k], c = A.shopCost(l), full = l >= 10, b = document.createElement('button'); b.className = 'item'; b.disabled = full || s.coins < c; b.innerHTML = `<strong>${it.name}</strong><span>${it.text}</span><i class="pips">${Array.from({ length: 10 }, (_, i) => `<u class="${i < l ? 'on' : ''}"></u>`).join('')}</i><em>${full ? 'Max' : c + ' coins'}</em>`; b.onclick = () => { s.coins -= c; s.shop[k]++; A.store(); A.play('pick'); this.shop(); }; return b; }));
-    $('wearList').replaceChildren(...Object.entries(A.OUTFITS).map(([k, o]) => { const own = s.outfits[k], on = s.outfit === k, open = s.cleared >= o.at, b = document.createElement('button'); b.className = 'item wear' + (on ? ' on' : ''); b.disabled = on || (!own && (!open || s.coins < o.cost)); b.innerHTML = `<img src="${A.FACES['full_' + o.model]}" alt=""><strong>${o.name}</strong><span>${open || own ? o.text : `After chapter ${o.at}`}</span><em>${on ? 'You wear this' : own ? 'Put it on' : o.cost + ' coins'}</em>`; b.onclick = () => { if (!own) { s.coins -= o.cost; s.outfits[k] = 1; A.play('coin'); } A.play('pick'); A.wear(k); this.shop(); }; return b; })); this.show('shop');
-  },
-  // ---- the lesson at the top of the screen (tutor.js); only the buttons that were taught already are shown
-  teach(on) { document.body.classList.toggle('teach', on); $('lesson').hidden = !on; $('bLearn').blur(); $('bLesSkip').blur(); if (!on) { delete document.body.dataset.lesson; for (const b of document.querySelectorAll('#pads button, #keysHud div')) b.classList.remove('known', 'call'); } },
-  lesson(L) {
-    this.les = L; document.body.dataset.lesson = L.pads === 'stick' ? 'stick' : 'button'; $('lesson').className = ''; $('lesTitle').textContent = L.title; $('lesDots').innerHTML = Array.from({ length: L.of }, (_, i) => `<i class="${i < L.n ? 'past' : i === L.n ? 'now' : ''}"></i>`).join('');
-    $('lesKeys').innerHTML = L.keys.map(([c, t]) => `<kbd data-k="${c}">${t}</kbd>`).join(''); $('lesKeys').classList.toggle('wasd', L.keys[0][0] === 'KeyW'); this.lesTouch = null; this.lessonKeys(input.keys);
-    for (const b of document.querySelectorAll('#pads button, #keysHud div')) { b.classList.toggle('known', L.known.split(' ').includes(b.dataset.act)); b.classList.toggle('call', L.n < L.of - 1 && L.pads.split(' ').includes(b.dataset.act)); }
-  },
-  lessonKeys(keys) { if (this.lesTouch !== this.touch) { this.lesTouch = this.touch; $('lesText').textContent = this.touch ? this.les.touch : this.les.text; } for (const e of $('lesKeys').children) e.classList.toggle('on', e.dataset.k === 'Mouse' ? !!input.held.attack && !keys.has('KeyJ') : keys.has(e.dataset.k)); },
-  lessonAt(n, want) { $('lesCount').textContent = want > 1 ? `${n} of ${want}` : ''; },
-  lessonOk() { $('lesson').className = 'ok'; $('lesTitle').textContent = 'Well done!'; $('lesCount').textContent = ''; for (const b of document.querySelectorAll('.call')) b.classList.remove('call'); },
-  // a page with a title, some faces and up to three buttons: the tournament, the past of the crew
-  card({ title, text, pics, opts }) {
-    $('cardT').textContent = title; $('cardP').textContent = text; $('cardPics').replaceChildren(...pics.map(([id, name]) => { const e = document.createElement('figure'); e.innerHTML = `<img src="${A.FACES[id]}" alt=""><figcaption>${name}</figcaption>`; return e; }));
-    for (const e of document.querySelectorAll('.purse')) e.textContent = A.save.coins.toLocaleString('en'); $('cardB').replaceChildren(...opts.map(([label, go, ok = true], i) => { const b = document.createElement('button'); b.textContent = label; b.disabled = !ok; if (!i) b.className = 'big'; if (i === opts.length - 1) b.id = 'bCardLast'; b.onclick = () => { A.unlock(); A.play('click'); go(); }; return b; })); this.show('card');
-  },
-  fox(k) { const e = $('bFox'); if (k === null) { e.hidden = true; this.foxK = null; return; } const v = k.toFixed(2); if (v === this.foxK) return; this.foxK = v; e.hidden = false; e.style.setProperty('--cd', v); e.classList.toggle('gift', !k); },
-  hud(G) {
-    const team = G.mates.map(m => m.id).join(); if (team !== this.team) { this.team = team; $('mates').replaceChildren(...G.mates.map(m => { const e = document.createElement('i'); e.style.backgroundImage = `url(${A.FACES[m.id]})`; return e; })); } G.mates.forEach((m, i) => { const v = (Math.max(0, m.cd) / m.C.cd).toFixed(1); if (m.shown !== v) { m.shown = v; $('mates').children[i].style.setProperty('--cd', v); } const q = m.maxHp ? Math.round(Math.max(0, m.down > 0 ? 0 : m.hp / m.maxHp) * 20) / 20 : 1, u = m.ult >= 100 || (m.ult / 10 | 0) / 10, k = q + '|' + u; if (m.shownHp !== k) { m.shownHp = k; const e = $('mates').children[i]; e.style.setProperty('--hp', q); e.style.setProperty('--ult', u === true ? 1 : u); e.classList.toggle('down', m.down > 0); } });
-    const h = G.hero, w = A.waits(), key = [Math.ceil(h.hp), h.maxHp, h.ult | 0, (h.special * 20) | 0, (h.special2 * 10) | 0, (h.driveT * 5) | 0, h.drive, (h.driveCd * 5) | 0, (h.will * 5) | 0, G.gift, w.third, h.dashCd > 0, G.combo, G.wave, Math.round(G.coins), G.score, G.foes.length + G.queue.length, G.trial?.say || '', G.bout?.n, G.mode, !!G.school, G.school?.lv, (h.wake * 5) | 0, (h.impact * 5) | 0].join(); if (key === hudKey) return; hudKey = key;
-    $('hpFill').style.transform = $('hpLag').style.transform = `scaleX(${Math.max(0, h.hp / h.maxHp)})`; $('hpText').textContent = `${Math.ceil(h.hp)} / ${h.maxHp}`; $('ultFill').style.transform = `scaleX(${h.ult / 100})`; document.body.classList.toggle('ultReady', h.ult >= 100); document.body.classList.toggle('low', h.hp > 0 && h.hp < h.maxHp * .28);
-    const F = A.fruit(), p = A.powers(), has = { special: 1, ult: 1, special2: p.move2, form: p.drive, will: p.crown }; const N = A.names(); has.impact = N.x; if (N.x) $('xName').textContent = document.querySelector('.pX').textContent = N.x; if (F) { $('spName').textContent = N.e; $('sp2Name').textContent = N.r; for (const b of document.querySelectorAll('[data-act=special], [data-act=special2]')) b.style.background = F.color; }
-    if (this.gearN !== N.gears) { this.gearN = N.gears; $('gears').replaceChildren(...[2, 3, 4, 5].filter(n => n <= N.gears).map(n => { const b = document.createElement('button'); b.textContent = n; b.title = `Drive ${n}: ${F.drives[n - 2]}`; b.setAttribute('aria-label', b.title); b.addEventListener('pointerdown', e => { e.preventDefault(); input.press('g' + n); }); return b; })); } for (const b of $('gears').children) { b.classList.toggle('on', +b.textContent === h.drive); b.style.setProperty('--cd', w.gear || 0); }
-    $('formName').textContent = h.drive ? `${N.f} ${Math.ceil(h.driveT)}` : N.f; document.querySelector('.pF').textContent = N.next || (h.drive && !N.third ? Math.ceil(h.driveT) : N.f || 'Drive'); document.body.classList.toggle('driving', !!h.drive);
-    for (const b of document.querySelectorAll('[data-act]')) { const a = b.dataset.act; if (a in has) { b.hidden = !has[a]; b.style.setProperty('--cd', w[a] || 0); } }
-    $('wave').textContent = G.school ? 'Training' : G.bout ? G.bout.B.label(G.bout.n) : G.trial ? 'Lesson ' + G.wave : 'Wave ' + G.wave; $('left').dataset.at = G.bout ? G.bout.B.place + ' · ' : G.trial || G.school || !A.STAGES[G.at] ? '' : A.STAGES[G.at].name + ' · '; $('left').textContent = G.trial ? G.trial.say : G.school ? '' : `${G.foes.filter(f => f.alive).length + G.queue.length + (G.bout?.B.puppet ? G.left || 0 : 0)} left`; $('coins').textContent = Math.round(G.coins); $('score').textContent = G.score.toLocaleString('en');
-    $('combo').className = G.combo > 2 ? 'on' : ''; if (G.combo > 2 && $('comboN').textContent !== String(G.combo)) { $('comboN').textContent = G.combo; const c = $('comboN'); c.style.animation = 'none'; c.offsetWidth; c.style.animation = ''; }
-  },
-  boss(name, k, coat = 0, w = {}) { $('boss').className = name ? 'on' : ''; if (name) { $('bossCoat').style.transform = `scaleX(${coat})`; const t = ['iron', 'sense', 'crown'].filter(x => w[x]).map(x => `<em style="background:${A.WILLS[x].color}">${A.WILLS[x].name}</em>`).join(''); if (this.bossT !== name + t) { this.bossT = name + t; $('bossName').innerHTML = name + t; } $('bossFill').style.transform = `scaleX(${Math.max(0, k)})`; } },
-  banner(a, b) { const e = $('banner'); clearTimeout(bannerT); e.className = ''; e.offsetWidth; $('banA').textContent = a; $('banB').textContent = b; e.className = 'on'; bannerT = setTimeout(() => e.className = '', 1900); },
-  // the room for two: {} = open or join, code = waiting for the friend, pal = both are here
-  room({ say = '', busy = '', code = '', pal = false, host = false }) {
-    const ready = !!A.save.fruit, first = !busy && !code && !pal; $('roomCode').hidden = !code; $('roomCode').textContent = code; $('roomForm').hidden = !first || !ready; $('bRoomGo').hidden = !pal || !host; $('roomSay').textContent = say || busy || (!ready ? 'Roll your first fruit before you play together. Press Back, then "Roll your fruit".' : code ? 'Tell your friend this code. They press "With a friend" and type it. Waiting...' : pal ? host ? 'Your friend is here! Press Start when you are both ready.' : 'You are in! Your friend starts the fight.' : 'Fight together against waves without an end. One of you opens a room, the other one types the code.'); this.show('room');
-  },
-  // two Wills press against each other: whose is stronger can be seen from the first moment
-  clash(a, b, name, n) { const e = $('clash'); if (a === undefined) { e.className = ''; return; } $('clashName').textContent = name; $('clashN').textContent = n > 1 ? `Clash ${n}` : 'Clash of Wills'; const k = Math.max(.12, Math.min(.88, a / (a + b))); $('clashFill').style.transform = 'scaleX(.5)'; e.className = 'on'; e.offsetWidth; requestAnimationFrame(() => { $('clashFill').style.transform = `scaleX(${k})`; }); },
-  ouch() { const e = $('ouch'); e.className = ''; e.offsetWidth; e.className = 'on'; }, cutin(text) { const e = $('cutin'); e.firstElementChild.textContent = text; e.className = ''; e.offsetWidth; e.className = 'on'; },
-  pause() {
-    const p = A.powers(), F = A.fruit(); $('perkList').replaceChildren(...[F && ['E', F.move, F.text], F && p.move2 && ['R', F.move2, F.text2], ...(F?.drives ? [2, 3, 4, 5].map(n => n <= p.drive && [n, `${A.DRIVES[n].name}, ${F.drives[n - 2]}`, `${A.DRIVES[n].text}. E: ${A.GEARS[n].move[0]}. R: ${A.GEARS[n].move2[0]}. Q: ${A.GEARS[n].ult}`]).concat(p.drive === 5 ? [['5 F', F.awake, F.awakeText]] : []) : F?.woke ? [p.drive && (F.form ? ['F', F.form, 'you are a dragon: your normal attack is fire breath, and you are stronger and tougher'] : ['F', 'Awakening', 'the land around you obeys your fruit']), p.drive && ['F E', ...F.woke[0]], p.drive > 2 && ['F R', ...F.woke[1]], p.drive > 3 && ['F F', F.awake, F.awakeText], p.drive > 4 && ['F Q', `${F.ult}, awakened`, `ends with ${F.woke[0][0]}`]] : []), ['Q', F?.ult || 'Ultimate', 'When the gold bar is full'], p.iron > 3 && !A.G.as && ['X', 'Flow Fist', 'goes through armour and bursts inside'], p.iron > 4 && !A.G.as && ['X', 'Galaxy Breaker', 'hold until the fist is full, then let go'], ...['crown', 'sense', 'iron'].map(k => p[k] && [k === 'crown' ? 'C' : '', `${A.WILLS[k].name}, level ${p[k]}`, A.WILLS[k].levels.slice(0, p[k]).map(x => x[0]).join(', ')])].filter(Boolean).map(([k, n, t]) => { const e = document.createElement('li'); e.innerHTML = `${k ? `<kbd>${k}</kbd>` : ''}<span><b>${n}</b> ${t}</span>`; return e; })); $('bPauseMap').hidden = !!A.G.school || !!A.G.bout?.B.duo; this.show('pause');
-  },
-  result(G, s, { got, record, win, more, first, stage, next, mate, news = [] }) {
-    $('resNews').replaceChildren(...news.map(n => { const e = document.createElement('li'); e.textContent = n; return e; }));
-    $('resMate').hidden = !mate; if (mate) { $('resMate').innerHTML = `<img src="${A.FACES[stage.mate]}" alt=""><span><strong>${mate.name}</strong> the ${mate.role.toLowerCase()} joined your crew!${s.team.includes(stage.mate) ? '' : `<small>Your team of ${A.TEAM} is full. Change it at port, under Crew.</small>`}</span>`; }
-    this.more = more; const end = win && !stage.land; $('resTitle').textContent = !win ? 'DEFEATED' : end ? 'THE SEA IS YOURS!' : stage.flee ? 'THE CREW IS LOST...' : stage.lose ? 'YOU LOST. BUT YOU LIVE' : first ? `CHAPTER ${stage.i + 1} COMPLETE!` : 'ISLAND CLEARED!'; $('resSub').textContent = !win ? `You fell on wave ${G.wave}. Spend your coins, roll a new fruit or try again.` : `${stage.flee ? 'Nobody could stop the light. Not yet.' : stage.lose ? 'The Duchess still stands, but Basil and his family are free. You will meet her again.' : stage.bossName + ' is beaten.'}${first ? A.STANDS.includes(stage.id) ? ' You found a free fruit roll! The fruit stand is right here.' : ' You found a free fruit roll! Use it at port or at the next fruit stand.' : ''}`; $('resNext').innerHTML = win && next ? `Next island: <b>${next.name}</b>. Press "Sail on", steer to the gold name, and the ship drops anchor there.` : ''; $('bRollHere').hidden = !A.STANDS.includes(A.STAGES[G.at]?.id) || (!s.tickets && s.coins < A.ROLL_COST); $('bRollHere').classList.toggle('gift', s.tickets > 0); $('resStats').innerHTML = [['Wave', G.wave], ['Score', G.score.toLocaleString('en') + (record ? ' (best!)' : '')], ['Enemies beaten', G.kos], ['Longest combo', G.best || 0], ['Coins earned', got]].map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join(''); $('bAgain').textContent = !win ? 'Try again' : end ? 'Keep fighting' : 'Sail on'; this.show('result'); },
-  fail(e) { document.body.dataset.screen = 'load'; $('loadMsg').textContent = 'The game could not start: ' + e.message; },
-};
+  tapAt(cx, cy) {
+    const r = this.wrap.getBoundingClientRect();
+    const x = Math.floor((cx - r.left - this.panX) / this.scale), y = Math.floor((cy - r.top - this.panY) / this.scale);
+    let id = this.idAt(x, y);
+    if (!id || !this.hasMenu(id)) {   // small islands: look around the finger
+      const rad = Math.ceil(18 / this.scale); let bd = 1e9;
+      for (let dy = -rad; dy <= rad; dy += 2) for (let dx = -rad; dx <= rad; dx += 2) {
+        const k = this.idAt(x + dx, y + dy);
+        if (k && this.hasMenu(k) && dx * dx + dy * dy < bd) { bd = dx * dx + dy * dy; id = k; }
+      }
+    }
+    const c = this.byId.get(id);
+    if (c && this.hasMenu(id)) { Sound.play('click'); this.onSelect(c); }
+  }
+  idAt(x, y) { return x >= 0 && y >= 0 && x < this.W && y < this.H ? this.ids[y * this.W + x] : 0; }
+
+  // highlight: fill the country and outline its border, and write its name
+  select(c) {
+    this.selected = c;
+    const ctx = this.over.getContext('2d'); ctx.clearRect(0, 0, this.W, this.H);
+    if (!c) return;
+    const img = ctx.createImageData(this.W, this.H), d = img.data, ids = this.ids, W = this.W, id = c.id;
+    let minX = W, minY = this.H, maxX = 0, maxY = 0;
+    for (let i = 0; i < ids.length; i++) {
+      if (ids[i] !== id) continue;
+      const x = i % W, y = (i / W) | 0;
+      minX = Math.min(minX, x); maxX = Math.max(maxX, x); minY = Math.min(minY, y); maxY = Math.max(maxY, y);
+      const edge = ids[i - 1] !== id || ids[i + 1] !== id || ids[i - W] !== id || ids[i + W] !== id;
+      const o = i * 4;
+      if (edge) { d[o] = 255; d[o + 1] = 255; d[o + 2] = 255; d[o + 3] = 255; } else { d[o] = 255; d[o + 1] = 110; d[o + 2] = 50; d[o + 3] = 235; }
+    }
+    ctx.putImageData(img, 0, 0);
+    // a thick ring so tiny countries are still visible
+    const cx = (minX + maxX) / 2, cy = (minY + maxY) / 2, rr = Math.max(10, Math.max(maxX - minX, maxY - minY) / 2 + 6);
+    ctx.strokeStyle = '#fff'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(cx, cy, rr, 0, 7); ctx.stroke();
+    const fs = Math.max(26, Math.round(17 / this.scale));       // about 17 screen pixels at any zoom
+    ctx.font = `bold ${fs}px system-ui`; ctx.textAlign = 'center'; ctx.lineWidth = fs / 4; ctx.strokeStyle = '#000b';
+    const ty = cy - rr - 8 < 30 ? cy + rr + 30 : cy - rr - 10;
+    ctx.strokeText(c.name, cx, ty); ctx.fillStyle = '#fff'; ctx.fillText(c.name, cx, ty);
+    if (this.zoom > 1.01) this.centerOn(c);
+  }
+}
+
+// ---------------------------------------------------------------- HUD and panels
+export class UI {
+  constructor() {
+    this.inputMode = matchMedia('(pointer: coarse)').matches ? 'touch' : 'mouse';
+    this.reducedFx = false;
+    this.toastQueue = []; this.toastsShown = 0;
+    this.panelOpen = false; this.statsOpen = false;
+    this.onPanelChange = () => {};
+    document.body.classList.add('input-' + this.inputMode);
+    $('stats').onclick = () => { this.statsOpen = !this.statsOpen; Sound.play('click'); };
+    $('rate').onclick = () => { if (this.liveGame) this.openPanel('reviews', this.liveGame); };
+    $('goals').onclick = () => { if (this.liveGame && !this.panelOpen) this.openPanel('goals', this.liveGame); };
+    $('panel-close').onclick = () => this.closePanel();
+    $('panel').addEventListener('pointerdown', e => { if (e.target.id === 'panel') this.closePanel(); });
+  }
+
+  setInputMode(m) {
+    if (m === this.inputMode) return;
+    document.body.classList.remove('input-' + this.inputMode);
+    this.inputMode = m; document.body.classList.add('input-' + m);
+  }
+
+  // queued toasts in their own area under the stats: never drawn on top of other HUD text
+  toast(text, kind = 'info') {
+    const last = this.toastQueue[this.toastQueue.length - 1];
+    if (last && last.text === text) return;
+    this.toastQueue.push({ text, kind });
+    if (this.toastQueue.length > 6) this.toastQueue.shift();
+    this.pumpToasts();
+  }
+  pumpToasts() {
+    const box = $('toasts');
+    while (this.toastQueue.length && box.children.length < 3) {
+      const { text, kind } = this.toastQueue.shift();
+      const el = document.createElement('div'); el.className = 'toast ' + kind;
+      el.innerHTML = `<span class="ti">${{ money: '$', loss: '!', level: '★', info: 'i' }[kind] || 'i'}</span><span>${esc(text)}</span>`;
+      box.appendChild(el);
+      const life = kind === 'loss' ? 5200 : text.length > 70 ? 4600 : 3000;
+      setTimeout(() => { el.classList.add('out'); setTimeout(() => { el.remove(); this.pumpToasts(); }, 300); }, life);
+    }
+  }
+
+  ping(point) {
+    if (!this.world) return;
+    const v = point.clone().project(this.world.camera), r = this.world.canvas.getBoundingClientRect();
+    const el = document.createElement('div'); el.className = 'ping';
+    el.style.left = (r.left + (v.x + 1) / 2 * r.width) + 'px'; el.style.top = (r.top + (1 - v.y) / 2 * r.height) + 'px';
+    document.body.appendChild(el); setTimeout(() => el.remove(), 520);
+  }
+
+  vibrate(ms) { if (navigator.vibrate && this.inputMode === 'touch' && (!navigator.userActivation || navigator.userActivation.hasBeenActive)) { try { navigator.vibrate(ms); } catch (e) { /* not allowed */ } } }
+
+  // ---------------------------------------------------------------- per-frame HUD
+  update(game, info) {
+    this.liveGame = game;
+    const rk = game.reviewCount ? game.rating.toFixed(1) + '|' + game.reviewCount : 'new';
+    if (rk !== this.rateKey) {
+      this.rateKey = rk;
+      $('rate-n').textContent = game.reviewCount ? game.rating.toFixed(1) : 'New';
+      $('rate-c').textContent = game.reviewCount ? `${game.reviewCount} review${game.reviewCount > 1 ? 's' : ''}` : 'No reviews';
+      if (this.panelOpen && this.panelKind === 'reviews') this.renderPanel();
+    }
+    $('st-cash').textContent = '$' + game.cash;
+    $('st-lvl').textContent = 'Lv ' + game.level;
+    $('st-xp').style.width = Math.round(game.xp / game.xpForNext * 100) + '%';
+    const more = $('st-more');
+    more.hidden = !this.statsOpen;
+    if (this.statsOpen) {
+      const seats = game.seats, free = seats.filter(s => !s.guest && !s.dirty).length;
+      more.innerHTML = `XP <b>${game.xp}/${game.xpForNext}</b><br>Revenue <b>$${game.revenue}</b><br>Ingredients <b>$${game.expenses}</b><br>Profit <b class="${game.profit < 0 ? 'bad' : 'good'}">$${game.profit}</b><br>Seats free <b>${free}/${seats.length}</b><br>Guests <b>${game.guests.filter(g => g.state !== 'leave').length}</b> · served <b>${game.servedCount}</b> · lost <b>${game.lostCount}</b>`;
+    }
+    // rush hour and the combo (rush.js)
+    const ru = game.rushInfo ? game.rushInfo() : {}, rush = ru.left > 0;
+    const rk2 = [ru.left, ru.n, ru.tier, ru.sec, ru.tip].join('|');
+    if (rk2 !== this.rushKey) {
+      const grew = ru.n > (this.comboN || 0); this.comboN = ru.n; this.rushKey = rk2;
+      $('rush').hidden = !rush; if (rush) $('rush-left').textContent = ru.left + 's';
+      const c = $('combo'); c.hidden = !(ru.n > 1);
+      if (ru.n > 1) {
+        c.className = 'combo t' + ru.tier;
+        $('combo-x').textContent = ru.tier > 1 ? 'x' + ru.tier : ru.n;
+        $('combo-text').textContent = ru.tier > 1 ? `${ru.n} dishes · +$${ru.tip} each` : 'dishes in a row';
+        $('combo-bar').style.width = Math.round(Math.min(1, ru.sec / T.combo.seconds) * 100) + '%';
+        if (grew) { c.classList.remove('grew'); void c.offsetWidth; c.classList.add('grew'); }
+      }
+    }
+    // the clock: game time, day number, open or closed
+    if (game.clock != null) {
+      const t = clockText(game.clock), open = game.isOpenNow;
+      const state = game.pendingNextDay ? 'Day over' : open ? 'OPEN' : game.signOpen ? 'Opening soon' : 'CLOSED';
+      const wx = game.weatherNow ? game.weatherNow() : null, key = t + state + game.day + wx;
+      if (key !== this.clockKey) {
+        this.clockKey = key;
+        $('ck-time').textContent = t;
+        $('ck-day').textContent = `Day ${game.day} ${weatherIcon(wx)}`;
+        const s = $('ck-state'); s.textContent = state; s.className = 'ck-state ' + (open ? 'open' : 'closed');
+        const h = game.hours, frac = Math.max(0, Math.min(1, (game.clock - h.open * 60) / ((h.close - h.open) * 60)));
+        $('ck-bar').style.width = Math.round(frac * 100) + '%';
+      }
+    }
+    // tickets: dish, table, recipe steps with the current one marked
+    const open = game.orders.filter(o => o.status === 'queued' || o.status === 'active' || o.status === 'ready');
+    const key = open.map(o => o.id + o.status + o.stepIdx).join('|');
+    if (key !== this.ticketKey) {
+      this.ticketKey = key;
+      $('tickets').innerHTML = open.slice(0, 5).map(o => `<div class="ticket ${o.status}"><img src="${dishIconUrl(o.dish, 64)}" alt=""><div><b>#${o.id} ${esc(o.dish.name)} · ${typeof o.table.number === 'number' ? 'T' + o.table.number : o.table.number}</b><div class="chips">${o.steps.map((s, i) => `<span class="chip ${i < o.stepIdx ? 'done' : i === o.stepIdx && o.status !== 'ready' ? 'now' : ''}">${STEP_LABEL[s]}</span>`).join('')}${o.status === 'ready' ? '<span class="chip now">Serve</span>' : ''}</div></div></div>`).join('');
+    }
+    // small goals with their reward (after the tutorial)
+    {
+      const list = game.tutorialActive || !game.activeGoals ? [] : goalSteps(game);
+      const gk = list.map(x => x.goal.id + ':' + x.v + (x.next ? x.help.how : '')).join('|');
+      if (gk !== this.goalsKey) {
+        this.goalsKey = gk;
+        const box = $('goals'); box.hidden = !list.length;
+        box.innerHTML = list.length ? '<h4>Goals <kbd>G</kbd><span>See all ›</span></h4>' + list.map(({ goal: g, v, help, next }) => `<div class="goal${next ? ' next' : ''}${next && help.ready ? ' ready' : ''}"><span>${esc(g.text)}</span><small>${g.n > 1 ? v.toLocaleString('en-US') + '/' + g.n.toLocaleString('en-US') + ' · ' : ''}+$${g.reward.toLocaleString('en-US')}</small><i style="width:${Math.round(v / g.n * 100)}%"></i>${next ? `<p>👉 ${esc(help.how)}</p>` : ''}</div>`).join('') : '';
+      }
+    }
+    // tutorial card: a title plus one line of detail, wrapped
+    const tu = $('tutorial');
+    tu.hidden = !info.tutorial;
+    if (info.tutorial) {
+      if ($('tu-title').textContent !== info.tutorial.title) $('tu-title').textContent = info.tutorial.title;
+      if ($('tu-detail').textContent !== info.tutorial.detail) $('tu-detail').textContent = info.tutorial.detail;
+    }
+    // one fixed slot for the context prompt, above the action button (never over the toolbar)
+    const btn = $('action'), prompt = $('prompt');
+    const holdMode = !!(info.holdStation && info.holdStation.order);
+    const label = holdMode ? `Hold to ${STEP_LABEL[info.holdStation.order.steps[info.holdStation.order.stepIdx]].toLowerCase()} ${info.holdStation.order.dish.name}` : info.action;
+    btn.hidden = !label || label === 'Hands full';
+    prompt.hidden = !label;
+    if (label && prompt.textContent !== label) prompt.textContent = label;
+    btn.classList.toggle('hold', holdMode);
+    $('action-text').textContent = holdMode ? 'HOLD' : 'USE';
+  }
+
+  // ---------------------------------------------------------------- panels (the game pauses while one is open)
+  openPanel(kind, game) {
+    if (this.panelOpen && this.panelKind === 'gift' && kind !== 'gift') this.takeGift();      // (another window opened over it)
+    this.panelKind = kind; this.game = game;
+    $('panel-title').textContent = { menu: 'Menu and profit', staff: 'Staff', shop: 'Shop', settings: 'Settings', hours: 'Opening hours', reviews: 'Guest reviews', gift: 'Daily gift', goals: 'Goals', day: `Day ${game && game.lastReport ? game.lastReport.day : game ? game.day : ''} is over` }[kind];
+    $('panel').querySelector('.panel').classList.toggle('report', kind === 'day');
+    this.renderPanel();
+    $('panel').hidden = false; this.panelOpen = true; this.onPanelChange(true);
+    Sound.play('click');
+  }
+  closePanel() {
+    if (!this.panelOpen) return;
+    $('panel').hidden = true; this.panelOpen = false;
+    $('panel').querySelector('.panel').classList.remove('report');
+    if (this.panelKind === 'gift') this.takeGift();        // closing the window takes the gift too: it is never lost
+    if (this.panelKind === 'day' && this.game && this.game.pendingNextDay) this.game.startNextDay();
+    this.onPanelChange(false);
+  }
+
+  takeGift() { this.panelKind = ''; if (this.game) Daily.claim(this.game); }
+
+  // ---------------------------------------------------------------- how to play: a few cards, different for a phone and a PC
+  showHowTo(force, onDone) {
+    const touch = this.inputMode === 'touch';
+    if (!force && this.settings && this.settings['howto_' + (touch ? 'touch' : 'keys')]) { if (onDone) onDone(); return; }
+    const name = this.game ? esc(this.game.name) : 'your restaurant';
+    const key = k => `<span class="keycap">${k}</span>`;
+    const hrs = this.game ? this.game.hours : { open: T.day.openHour, close: T.day.closeHour };
+    // short version (new, proposed): two cards, then straight into the game; the yellow card at the top teaches the rest
+    const pages = [
+      { t: 'Welcome to your new restaurant', art: '<div class="ht-city"><i class="moon"></i><b></b><b></b><b></b><b></b><b></b><b></b><b></b></div>',
+        p: `Welcome to <em>${name}</em>! Cook the food of your country, serve your guests and grow from 2 tables to a busy restaurant. The yellow card at the top always tells you what to do next.` },
+      touch
+        ? { t: 'Controls', art: '<div class="ht-joy"><i></i></div>', p: 'The <em>joystick</em> at the bottom left walks. Drag the screen to look around. Walk up to a guest or a station and press the big <em>USE</em> button.' }
+        : { t: 'Controls', art: `<div class="ht-keys"><div>${key('W')}</div><div>${key('A')}${key('S')}${key('D')}</div></div>`, p: `Walk with ${key('W')}${key('A')}${key('S')}${key('D')}. Click the game, then move the mouse to look (${key('Tab')} gives the mouse back). Walk up to a guest or a station and press ${key('E')}. ${key('V')} switches 1st / 3rd person.` },
+    ];
+    const longPages = [
+      touch
+        ? { t: 'Walking', art: '<div class="ht-joy"><i></i></div>', p: 'Use the <em>joystick</em> at the bottom left to walk. Push it a little to walk slowly, all the way to walk fast.' }
+        : { t: 'Walking', art: `<div class="ht-keys"><div>${key('W')}</div><div>${key('A')}${key('S')}${key('D')}</div></div>`, p: `Walk with ${key('W')}${key('A')}${key('S')}${key('D')} or the arrow keys. ${key('W')} always walks away from the camera.` },
+      touch
+        ? { t: 'Look around', art: '<div class="ht-swipe">&#9757;&#65039;</div>', p: 'Drag anywhere on the screen to turn the camera. Pinch to zoom. The <em>camera button</em> switches between 1st and 3rd person.' }
+        : { t: 'Look around', art: '<div class="ht-mouse"><i></i></div>', p: `Click the game once, then just move the mouse to look around (no button to hold). ${key('Tab')} gives the mouse back. Scroll to zoom, ${key('V')} switches between 1st and 3rd person.` },
+      touch
+        ? { t: 'Use things', art: '<div class="ht-use">USE</div>', p: 'Walk up to a guest, a cooking station or a sign, then press the big <em>USE</em> button. Some stations need you to hold it.' }
+        : { t: 'Use things', art: `<div class="ht-keys">${key('E')}</div>`, p: `Walk up to a guest, a cooking station or a sign, then press ${key('E')} or the left mouse button. Some stations need you to hold it. ${key('1')}-${key('4')} open the menus.` },
+      { t: 'Your working day', art: `<div class="ht-sign"><b>OPEN</b><span>${String(hrs.open).padStart(2, '0')}:00<br>to<br>${String(hrs.close).padStart(2, '0')}:00</span></div>`,
+        p: `One real minute is ${+(60 / T.day.realSecondsPerHour).toFixed(1)} game hours. Turn the card in the front window to <em>OPEN</em> and guests come between the hours on the board outside. When the day ends you see what you earned and spent.` },
+      { t: 'Follow the steps', art: '<div class="ht-goal">&#9733;</div>', p: 'At the start, the yellow card at the top tells you what to do next, and an arrow points the way. After that, the <em>Goals</em> on the left show your next step. Have fun!' },
+    ];
+    // starting a restaurant: the two short cards; "How to play" in the menus: the full guide
+    if (!onDone) pages.splice(0, pages.length, ...longPages);
+    let i = 0;
+    const box = $('howto'), card = box.querySelector('.ht-card');
+    const draw = () => {
+      const pg = pages[i];
+      card.innerHTML = `<h2>${pg.t}</h2><div class="ht-art">${pg.art}</div><p>${pg.p}</p>
+        <div class="ht-dots">${pages.map((_, k) => `<i class="${k === i ? 'on' : ''}"></i>`).join('')}</div>
+        <div class="ht-next">${i < pages.length - 1 ? (touch ? 'TAP' : 'CLICK') + ' FOR NEXT...' : (touch ? 'TAP' : 'CLICK') + ' TO PLAY!'}</div>
+        <button class="ht-skip" type="button">Skip</button>`;
+      card.querySelector('.ht-skip').onclick = e => { e.stopPropagation(); close(); };
+    };
+    const close = () => {
+      box.hidden = true; box.onclick = null; this.panelOpen = false; this.onPanelChange(false);
+      if (this.settings) { this.settings['howto_' + (touch ? 'touch' : 'keys')] = true; this.onSettings && this.onSettings(); }
+      if (onDone) onDone();
+    };
+    box.onclick = () => { Sound.play('click'); if (++i >= pages.length) close(); else draw(); };
+    draw(); box.hidden = false; this.panelOpen = true; this.onPanelChange(true);
+  }
+
+  // ---------------------------------------------------------------- rename: the camera looks at the real sign, you type on it
+  openRename(game) {
+    this.game = game;
+    const box = $('rename'), input = $('rn-input');
+    input.value = game.name; input.style.background = game.accent;
+    box.hidden = false; this.panelOpen = true; this.onPanelChange(true);
+    document.body.classList.add('renaming');
+    this.world.cinematic = { pos: new THREE.Vector3(0, 3.6, 13.2), look: new THREE.Vector3(0, 4.1, 8.2) };
+    setTimeout(() => { input.focus(); input.select(); }, 60);
+    input.oninput = () => this.world.setName(input.value.trim() || game.name);
+    const done = () => {
+      box.hidden = true; this.panelOpen = false; this.world.cinematic = null; document.body.classList.remove('renaming');
+      const v = input.value.trim();
+      if (v) game.rename(v); else this.world.setName(game.name);
+      this.onPanelChange(false); Sound.play('click');
+    };
+    $('rn-done').onclick = done;
+    input.onkeydown = e => { e.stopPropagation(); if (e.key === 'Enter') done(); };
+    Sound.play('click');
+  }
+  // a new restaurant: pick one of the looks with the arrows, seen live in the dining room
+  openDesign(game, onDone) {
+    const box = $('design'), name = $('dg-name');
+    box.hidden = false; this.panelOpen = true; this.onPanelChange(true);
+    document.body.classList.add('renaming');
+    // the game waits, and nobody stands in the way: the chef and any guest are hidden while you choose
+    const wasPaused = game.paused; game.paused = true;
+    const people = [game.player.obj, ...game.guests.map(x => x.obj), ...game.staff.map(x => x.obj), ...(game.walkers || []).map(x => x.obj)].filter(Boolean);
+    people.forEach(o => { o.userData._dzVis = o.visible; o.visible = false; });
+    // two shots: the dining room from the front corner, and the outside from across the road (◀ ▶ also swap them)
+    const shots = [
+      { pos: new THREE.Vector3(-0.2, 2.4, 7.2), look: new THREE.Vector3(-3.0, 0.9, -1.5) },
+      { pos: new THREE.Vector3(0, 2.6, 22.5), look: new THREE.Vector3(0, 1.3, 8) },
+    ];
+    // the camera jumps to each shot (gliding would pass through the front wall)
+    const snap = s => { this.world.cinematic = s; this.world.camera.position.copy(s.pos); this.world.camera.lookAt(s.look); this.world._cineLook = s.look.clone(); };
+    let shot = 0; snap(shots[0]);
+    const show = () => { name.textContent = `${game.design + 1} / ${this.world.designCount()} · ${this.world.designName()}`; $('dg-view').textContent = shot ? 'See inside' : 'See outside'; };
+    const step = d => { game.setDesign(game.design + d); show(); Sound.play('click'); };
+    $('dg-prev').onclick = () => step(-1); $('dg-next').onclick = () => step(1);
+    $('dg-view').onclick = () => { shot = 1 - shot; snap(shots[shot]); show(); Sound.play('click'); };
+    show();
+    $('dg-done').onclick = () => {
+      people.forEach(o => { o.visible = o.userData._dzVis !== false; });
+      game.paused = wasPaused;
+      box.hidden = true; this.panelOpen = false; this.world.cinematic = null; document.body.classList.remove('renaming');
+      this.onPanelChange(false); Sound.play('click'); game.save(); if (onDone) onDone();
+    };
+  }
+  // looks: your own chef, the waiters' uniform, the cooks' uniform (free, any time)
+  looksHtml(g) {
+    if (!g.looks) return '';
+    const who = this.lookWho || 'player', c = g.looks[who];
+    const show = (k, v) => /^#/.test(String(v)) ? `<i class="lk-swatch" style="background:${v}"></i>`
+      : k === 'apron' || k === 'glasses' ? (v ? 'Yes' : 'No') : k === 'body' ? { m: 'Man', f: 'Woman', big: 'Big' }[v]
+      : k === 'hat' ? { chef: "Chef's hat", none: 'No hat', cap: 'Cap' }[v] : esc(String(v)[0].toUpperCase() + String(v).slice(1));
+    const tabs = [['player', 'You'], ['waiter', 'Waiters'], ['chef', 'Chefs']]
+      .map(([k, t]) => `<button class="btn${k === who ? ' primary' : ''}" data-lk-who="${k}">${t}</button>`).join('');
+    const rows = LOOK_KEYS[who].map(k => `<div class="lk-row"><span>${LOOK_LABEL[k]}</span><button class="btn" data-lk-key="${k}" data-lk-d="-1">◀</button><b>${show(k, c[k])}</b><button class="btn" data-lk-key="${k}" data-lk-d="1">▶</button></div>`).join('');
+    return `<h3 class="shop-head">Looks</h3><p class="muted">Change how you${who === 'player' ? '' : ' and your staff'} look, for free.${who === 'player' ? '' : ' Each one keeps their own face and hair.'}</p><div class="lk-tabs">${tabs}</div><div class="lk-grid">${rows}</div>`;
+  }
+  // chefs from other countries: the ones you have, and the next one (pick the country, then hire)
+  foreignChefsHtml(g) {
+    const F = T.foreignChefs, have = g.foreign || [], all = g.constructor.allCuisines || [];
+    const name = iso => (all.find(c => c.iso3 === iso) || {}).country || iso;
+    let h = `<h3 class="shop-head">Chefs from other countries</h3><p class="muted">Each one brings their country's dishes to your menu. Up to ${F.levels.length}: one more at level ${F.levels.join(', ')}.</p>`;
+    h += have.map(iso => `<div class="list-item owned"><div class="big-portrait">🌍</div><div class="grow"><b>Chef from ${esc(name(iso))}</b><small>${(all.find(c => c.iso3 === iso)?.dishes || []).map(d => esc(d.name)).join(', ')}</small></div><span class="muted">Hired ✓</span></div>`).join('');
+    const i = have.length;
+    if (i >= F.levels.length) return h;
+    if (g.level < F.levels[i]) return h + `<div class="list-item"><div class="big-portrait">🔒</div><div class="grow"><b>Chef from abroad</b><small>Reach level ${F.levels[i]} to hire (you are level ${g.level}).</small></div></div>`;
+    const opts = all.filter(c => c.iso3 !== g.cuisine.iso3 && !have.includes(c.iso3)).sort((a, b) => a.country.localeCompare(b.country))
+      .map(c => `<option value="${c.iso3}">${esc(c.country)}</option>`).join('');
+    return h + `<div class="list-item"><div class="big-portrait">🌍</div><div class="grow"><b>Chef from abroad</b><small>Choose the country:</small><select id="fc-country" class="fc-select">${opts}</select></div><button class="btn primary" data-foreign="1" ${g.cash < F.costs[i] ? 'disabled' : ''}>Hire $${F.costs[i]}</button></div>`;
+  }
+  renderPanel() {
+    const g = this.game, body = $('panel-body');
+    if (this.panelKind === 'menu') {
+      const course = (d, label) => d ? `<div class="list-item"><img src="${dishIconUrl(d, 112)}" alt=""><div class="grow"><b>${esc(d.name)}</b> <span class="chip">${label}</span><small>Sells for $${d.price} · ingredients $${ingredientCost(d)} (${d.ingredients.map(i => esc(i.name)).join(', ')})</small><div class="chips" style="justify-content:flex-start">${stepsFor(d).map(s => `<span class="chip">${STEP_LABEL[s]}</span>`).join('<span class="muted">›</span>')}</div></div><div class="good">+$${margin(d)}</div></div>` : '';
+      body.innerHTML = `<p class="muted">Every guest eats a meal: <b>starter</b>, then a <b>main dish</b>, then a <b>drink</b>, then a <b>sweet</b>. Each course is ordered, cooked and served on its own, and they pay for all of it at the end. <span class="good">Green</span> is your profit per dish: price minus ingredients (paid when cooking starts).</p>` +
+        course(g.cuisine.starter, 'Starter') + course(g.cuisine.sweet, 'Sweet') +
+        g.menuDishes().map(d => `<div class="list-item"><img src="${dishIconUrl(d, 112)}" alt=""><div class="grow"><b>${esc(d.name)}</b><small>Sells for $${d.price} · ingredients $${ingredientCost(d)} (${d.ingredients.map(i => esc(i.name)).join(', ')})</small><div class="chips" style="justify-content:flex-start">${stepsFor(d).map(s => `<span class="chip">${STEP_LABEL[s]}</span>`).join('<span class="muted">›</span>')}</div></div><div class="good">+$${margin(d)}</div></div>`).join('') +
+        (g.cuisine.extraDishes || []).filter(d => g.level < d.unlock).map(d => `<div class="list-item locked"><img src="${dishIconUrl(d, 112)}" alt=""><div class="grow"><b>${esc(d.name)}</b><small>Sells for $${d.price} · comes to your menu at level ${d.unlock}</small></div><span class="muted">🔒 Lv ${d.unlock}</span></div>`).join('');
+    } else if (this.panelKind === 'staff') {
+      const row = (role, emoji, what) => {
+        const n = g.staffCount ? g.staffCount(role) : g.staff.filter(s => s.role === role).length, cost = g.hireCost(role);
+        return `<div class="list-item"><div class="big-portrait">${emoji}</div><div class="grow"><b>${role === 'waiter' ? 'Waiter' : 'Chef'} <span class="muted">(you have ${n})</span></b><small>${what}</small></div>${cost == null ? `<span class="muted">${g.capHint ? g.capHint(role) : 'Max'}</span>` : `<button class="btn primary" data-hire="${role}" ${g.cash < cost ? 'disabled' : ''}>Hire $${cost}</button>`}</div>`;
+      };
+      body.innerHTML = (g.staff.length ? '' : `<p class="muted">You run the restaurant alone. Until your first hire, guests arrive slower and wait longer.</p>`) +
+        row('waiter', '🤵', 'Hands out menus, takes orders, serves dishes from the pass and clears tables.') +
+        row('chef', '👨‍🍳', 'Cooks tickets in order and puts finished dishes on the pass.') +
+        this.foreignChefsHtml(g) +
+        this.looksHtml(g) +
+        `<p class="muted">You have $${g.cash}.</p>`;
+      body.querySelectorAll('[data-lk-who]').forEach(b => b.onclick = () => { this.lookWho = b.dataset.lkWho; this.renderPanel(); });
+      body.querySelectorAll('[data-lk-key]').forEach(b => b.onclick = () => { g.stepLook(this.lookWho || 'player', b.dataset.lkKey, +b.dataset.lkD); Sound.play('click'); this.renderPanel(); });
+      body.querySelectorAll('[data-hire]').forEach(b => b.onclick = () => { g.addStaff(b.dataset.hire, false); this.renderPanel(); });
+      body.querySelectorAll('[data-foreign]').forEach(b => b.onclick = () => {
+        const sel = body.querySelector('#fc-country'); if (sel && sel.value) { g.hireForeignChef(sel.value); this.renderPanel(); }
+      });
+      const fcSel = body.querySelector('#fc-country'); if (fcSel) fcSel.onkeydown = e => e.stopPropagation();
+    } else if (this.panelKind === 'shop') {
+      const cost = g.tableCost();
+      body.innerHTML = `<div class="list-item"><div class="big-portrait">🍽️</div><div class="grow"><b>Extra table + 2 chairs</b><small>More seats, more guests at once. You have ${g.tablesOwned} tables.</small></div>${cost == null ? '<span class="muted">Full</span>' : `<button class="btn primary" id="buy-table" ${g.cash < cost ? 'disabled' : ''}>Buy $${cost}</button>`}</div>` +
+        (() => {   // the decor update: table settings (one tier after another) and outdoor seating
+          const tiers = T.shop.tableTiers, next = tiers[g.tableTier], have = tiers[g.tableTier - 1], p = T.shop.patio;
+          return `<div class="list-item${next ? '' : ' owned'}"><div class="big-portrait">${(next || have).icon}</div><div class="grow"><b>${next ? next.name : have.name} <span class="muted">(table settings ${Math.min(g.tableTier + 1, tiers.length)} of ${tiers.length})</span></b><small>${next ? `On every table. Guests pay ${Math.round(next.tip * 100)}% more for each dish.` : `Every table is set. Guests pay ${Math.round(have.tip * 100)}% more for each dish.`}</small></div>${next ? `<button class="btn primary" id="buy-tier" ${g.cash < next.cost ? 'disabled' : ''}>Buy $${next.cost}</button>` : '<span class="muted">Done ✓</span>'}</div>
+            <div class="list-item${g.patio ? ' owned' : ''}"><div class="big-portrait">${p.icon}</div><div class="grow"><b>${p.name}</b><small>${p.about}</small></div>${g.patio ? '<span class="muted">Built ✓</span>' : `<button class="btn primary" id="buy-patio" ${g.cash < p.cost ? 'disabled' : ''}>Build $${p.cost}</button>`}</div>
+            <div class="list-item${g.lounge ? ' owned' : ''}"><div class="big-portrait">${T.shop.family.icon}</div><div class="grow"><b>${T.shop.family.name}</b><small>${T.shop.family.about}</small></div>${g.lounge ? '<span class="muted">Built ✓</span>' : !g.renoOwned('annex') ? `<span class="muted">After ${T.reno.items.find(x => x.id === 'annex').name}</span>` : `<button class="btn primary" id="buy-lounge" ${g.cash < T.shop.family.cost ? 'disabled' : ''}>Build $${T.shop.family.cost}</button>`}</div>`;
+        })() + `
+        <h3 class="shop-head">Kitchen equipment</h3><p class="muted">Faster cooking for you and your chefs.</p>` +
+        T.equipment.map(e => {
+          const own = g.equipOwned.includes(e.id);
+          return `<div class="list-item${own ? ' owned' : ''}"><div class="big-portrait">${e.icon}</div><div class="grow"><b>${e.name}</b><small>${e.about}</small></div>${own ? '<span class="muted">In the kitchen ✓</span>' : `<button class="btn primary" data-equip="${e.id}" ${g.cash < e.cost ? 'disabled' : ''}>Buy $${e.cost}</button>`}</div>`;
+        }).join('') + `
+        <h3 class="shop-head">Make it bigger</h3><p class="muted">More room, more tables and more guests at once.</p>` +
+        T.reno.items.map(r => {
+          const own = g.renoOwned(r.id), missing = [].concat(r.needs || []).filter(n => !g.renoOwned(n)), locked = missing.length > 0;
+          const need = missing.map(n => T.reno.items.find(x => x.id === n).name).join(' and ');
+          const right = own ? '<span class="muted">Built ✓</span>' : locked ? `<span class="muted">After ${need}</span>` : `<button class="btn primary" data-reno="${r.id}" ${g.cash < r.cost ? 'disabled' : ''}>Build $${r.cost}</button>`;
+          return `<div class="list-item${own ? ' owned' : ''}"><div class="big-portrait">${r.icon}</div><div class="grow"><b>${r.name}</b><small>${r.about}</small></div>${right}</div>`;
+        }).join('') + `
+        <h3 class="shop-head">Sell more</h3>` +
+        T.services.items.map(r => {
+          const own = g.services && g.services[r.id];
+          return `<div class="list-item${own ? ' owned' : ''}"><div class="big-portrait">${r.icon}</div><div class="grow"><b>${r.name}</b><small>${r.about}</small></div>${own ? '<span class="muted">Built ✓</span>' : `<button class="btn primary" data-service="${r.id}" ${g.cash < r.cost ? 'disabled' : ''}>Build $${r.cost}</button>`}</div>`;
+        }).join('') + `
+        <h3 class="shop-head">Restaurant look</h3><p class="muted">Change the look any time, for free. Everything you built stays.</p>
+        <div class="design-pick"><button class="btn" id="dz-prev">◀</button><span id="dz-name">${esc(g.world.designName())}</span><button class="btn" id="dz-next">▶</button></div>
+        <h3 class="shop-head">Renovation</h3><p class="muted">Each piece makes guests wait ${Math.round(T.decor.patiencePerPiece * 100)}% longer before they leave. You have ${g.decorOwned.length} of ${T.decor.items.length}.</p>` +
+        T.decor.items.map(d => {
+          const own = g.decorOwned.includes(d.id);
+          return `<div class="list-item${own ? ' owned' : ''}"><div class="big-portrait">${d.icon}</div><div class="grow"><b>${esc(g.decorName(d))}${d.regional != null ? ` <span class="muted">(${REGION_NAMES[g.world.region] || 'European'})</span>` : ''}</b><small>${d.about}</small></div>${own ? '<span class="muted">Built ✓</span>' : `<button class="btn primary" data-decor="${d.id}" ${g.cash < d.cost ? 'disabled' : ''}>Build $${d.cost}</button>`}</div>`;
+        }).join('') + `<p class="muted">You have $${g.cash}.</p>`;
+      const b = $('buy-table'); if (b) b.onclick = () => { g.buyTable(); this.renderPanel(); };
+      const bt = $('buy-tier'); if (bt) bt.onclick = () => { g.buyTableTier(); this.renderPanel(); };
+      const bp = $('buy-patio'); if (bp) bp.onclick = () => g.buyPatio();
+      const bl = $('buy-lounge'); if (bl) bl.onclick = () => g.buyLounge();
+      body.querySelectorAll('[data-equip]').forEach(btn => btn.onclick = () => { g.buyEquipment(btn.dataset.equip); this.renderPanel(); });
+      body.querySelectorAll('[data-decor]').forEach(btn => btn.onclick = () => g.buyDecor(btn.dataset.decor));
+      body.querySelectorAll('[data-reno]').forEach(btn => btn.onclick = () => g.buyReno(btn.dataset.reno));
+      body.querySelectorAll('[data-service]').forEach(btn => btn.onclick = () => g.buyService(btn.dataset.service));
+      const dz = d => { g.setDesign(g.design + d); $('dz-name').textContent = g.world.designName(); };
+      $('dz-prev').onclick = () => dz(-1); $('dz-next').onclick = () => dz(1);
+    } else if (this.panelKind === 'hours') {
+      const h = g.hours, hh = v => String(v % 24).padStart(2, '0') + ':00';
+      const stepper = (which, v) => `<div class="stepper"><button class="btn icon" data-h="${which}" data-d="-1">&minus;</button><b>${hh(v)}</b><button class="btn icon" data-h="${which}" data-d="1">+</button></div>`;
+      body.innerHTML = `<div class="hours-board"><span>OPEN</span>${stepper('open', h.open)}<em>to</em>${stepper('close', h.close)}</div>
+        <p class="muted">Guests only come in between these hours, and only while the sign in the window says OPEN. One real minute is ${+(60 / T.day.realSecondsPerHour).toFixed(1)} game hours, so ${h.close - h.open} open hours take about ${+((h.close - h.open) * T.day.realSecondsPerHour / 60).toFixed(1)} real minutes.</p>
+        <p class="muted">The new hours start now. It is ${clockText(g.clock)} on day ${g.day}.</p>`;
+      body.querySelectorAll('[data-h]').forEach(b => b.onclick = () => {
+        const d = +b.dataset.d;
+        if (b.dataset.h === 'open') g.setHours(h.open + d, h.close); else g.setHours(h.open, h.close + d);
+        Sound.play('click'); this.renderPanel();
+      });
+    } else if (this.panelKind === 'reviews') {
+      const V = T.reviews, n = g.stars.length, enough = n >= V.minReviews;
+      const bars = [5, 4, 3, 2, 1].map(s => { const k = g.stars.filter(x => x === s).length; return `<div class="rv-bar"><span>${s} ★</span><div><i style="width:${n ? Math.round(k / n * 100) : 0}%"></i></div><small>${k}</small></div>`; }).join('');
+      const pct = Math.round((1 / g.ratingRush() - 1) * 100);
+      const effect = !enough ? `After ${V.minReviews} reviews your stars decide how many guests come.` : pct > 0 ? `<span class="good">Your stars bring about ${pct}% more guests.</span>` : pct < 0 ? `<span class="bad">Your stars keep about ${-pct}% of the guests away.</span>` : 'Your stars bring the usual number of guests.';
+      body.innerHTML = `<div class="rv-top"><div class="rv-avg"><b>${n ? g.rating.toFixed(1) : '-'}</b>${starRow(g.rating)}<small>${g.reviewCount} review${g.reviewCount === 1 ? '' : 's'}</small></div><div class="rv-bars">${bars}</div></div>
+        <p class="muted">${effect} The rating counts your last ${V.remember} reviews.</p>` +
+        (g.reviews.length ? g.reviews.map(r => `<div class="list-item rv"><div class="grow"><b>${esc(r.n)}</b> ${starRow(r.s)}<small>${esc(r.t)}</small></div><span class="muted">Day ${+r.d || 1}</span></div>`).join('')
+          : '<p class="muted">No reviews yet. Every guest writes one when they leave.</p>') +
+        '<p class="muted">For 5 stars: be quick with the menu, the order and every course, and do not burn the food.</p>';
+    } else if (this.panelKind === 'gift') {
+      body.innerHTML = Daily.html(g); $('gift-take').onclick = () => this.closePanel();
+    } else if (this.panelKind === 'goals') {
+      const all = T.goals.list, done = all.filter(x => g.goalsDone.has(x.id)).length, now = goalSteps(g);
+      const later = all.filter(x => !g.goalsDone.has(x.id)).slice(now.length, now.length + 6);
+      const row = ({ goal, v, help, next }) => `<div class="list-item goal-row${next ? ' next' : ''}"><div class="grow"><b>${next ? '👉 ' : ''}${esc(goal.text)}</b><small>${esc(help.how)}</small><div class="goal-bar"><i style="width:${Math.round(v / goal.n * 100)}%"></i></div><small>${goal.n > 1 ? `${v.toLocaleString('en-US')} of ${goal.n.toLocaleString('en-US')} · ` : ''}Reward <span class="good">+$${goal.reward}</span></small></div>${help.panel ? `<button class="btn${next ? ' primary' : ''}" data-go="${help.panel}">${{ shop: 'Shop', staff: 'Staff', reviews: 'Reviews' }[help.panel]}</button>` : ''}</div>`;
+      body.innerHTML = `<p class="muted">You reached <b>${done}</b> of ${all.length} goals. Each one pays you a reward.</p>` + (now.map(row).join('') || '<p class="center">🏆 You reached every goal!</p>') +
+        (later.length ? '<h3 class="shop-head">Coming next</h3>' + later.map(x => `<div class="goal-later"><span>${esc(x.text)}</span><small>+$${x.reward}</small></div>`).join('') : '');
+      body.querySelectorAll('[data-go]').forEach(b => b.onclick = () => this.openPanel(b.dataset.go, g));
+    } else if (this.panelKind === 'day') {
+      const r = g.lastReport, sign = v => (v < 0 ? '-$' : '$') + Math.abs(v);
+      const verdict = r.profit > 0 ? `<div class="verdict good">You earned more than you spent: <b>${sign(r.profit)} profit</b></div>`
+        : r.profit < 0 ? `<div class="verdict bad">You spent more than you earned: <b>${sign(r.profit)}</b></div>`
+        : `<div class="verdict">You broke even today.</div>`;
+      // playing with friends: the best chef of the day (friends.js)
+      const C = Array.isArray(r.chefs) && r.chefs.length > 1 ? r.chefs : null, won = C && C[0].points > 0 ? C[0] : null;
+      const best = !C ? '' : `<div class="best-chef"><span>🏆</span><div><small>Best chef of the day</small><b>${won ? esc(won.name) : 'Nobody yet: serve some guests!'}</b></div></div>
+        <table class="report-table chefs"><tr><th>Chef</th><th>Cooked</th><th>Served</th><th>Tables</th><th>Points</th></tr>${C.map(c => `<tr class="${c === won ? 'won' : ''}"><td>${esc(c.name)}</td><td>${+c.cook}</td><td>${+c.serve}</td><td>${c.menu + c.order + c.clear}</td><td><b>${+c.points}</b></td></tr>`).join('')}</table>`;
+      body.innerHTML = best + verdict + `<table class="report-table">
+        <tr><td>Income from guests</td><td class="good">+$${r.revenue}</td></tr>
+        <tr><td>Ingredients</td><td class="bad">-$${r.ingredients}</td></tr>
+        <tr><td>Staff and furniture bought</td><td class="bad">-$${r.purchases}</td></tr>
+        <tr class="sum"><td>Profit for the day</td><td class="${r.profit < 0 ? 'bad' : 'good'}">${sign(r.profit)}</td></tr>
+        <tr><td>Guests served</td><td>${r.served}</td></tr>
+        <tr><td>Guests who left unhappy</td><td>${r.lost}</td></tr>
+        <tr><td>New reviews today</td><td>${r.reviews ? `${r.reviews} (average ${(r.starSum / r.reviews).toFixed(1)} ★)` : 'None'}</td></tr>
+        ${r.rush && r.rush.served ? `<tr><td>🔥 Rush hour: guests served</td><td>${+r.rush.served} (bonus $${+r.rush.bonus})</td></tr>` : ''}
+        ${r.combo && r.combo.best > 1 ? `<tr><td>Best combo</td><td>${+r.combo.best} dishes (tips $${+r.combo.tips})</td></tr>` : ''}
+        ${r.specials ? `<tr><td>Happy special guests</td><td>${r.specials}</td></tr>` : ''}
+        <tr><td>Cash at the start of the day</td><td>$${r.cashStart}</td></tr>
+        <tr><td>Cash now</td><td><b>$${r.cashEnd}</b></td></tr></table>
+        ${this.net && this.net.role === 'client' ? '' : `<p class="gift-line"><img src="assets/ui/gift.png" alt="">Come back tomorrow: your next daily gift is $${Daily.amount(Daily.count(), g.level)}.</p>`}
+        <button class="btn primary wide" id="next-day">Start day ${r.day + 1}</button>`;
+      $('next-day').onclick = () => this.closePanel();
+    } else if (this.panelKind === 'settings') {
+      const S = this.settings;
+      const seg = (name, opts, cur) => `<div class="seg">${opts.map(([v, l]) => `<button class="btn ${cur === v ? 'on' : ''}" data-set="${name}" data-val="${v}">${l}</button>`).join('')}</div>`;
+      body.innerHTML = `<b>Graphics</b>${seg('quality', [['auto', 'Auto'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High']], S.quality)}
+        <b>Sound effects</b>${seg('sound', [[true, 'On'], [false, 'Off']], S.sound)}
+        <b>Music</b>${seg('music', [[true, 'On'], [false, 'Off']], S.music !== false)}
+        <b>Effects</b>${seg('reducedFx', [[false, 'Full'], [true, 'Reduced']], S.reducedFx)}
+        <p class="muted">Now using: ${this.qualityNow || '-'} quality. Your restaurant saves by itself every few seconds.</p>
+        <button class="btn wide" id="show-howto">How to play</button>
+        ${g && this.net ? this.net.settingsHtml(g) : ''}
+        ${g ? `<button class="btn wide" id="rename-btn">Rename the restaurant</button><button class="btn wide" id="exit-title">${this.net && this.net.role === 'client' ? 'Leave and go to the main menu' : 'Save and go to the main menu'}</button>` : ''}`;
+      if (g && this.net) this.net.bindSettings(body, () => this.renderPanel());
+      body.querySelectorAll('[data-set]').forEach(b => b.onclick = () => { const v = b.dataset.val; S[b.dataset.set] = v === 'true' ? true : v === 'false' ? false : v; this.onSettings(); this.renderPanel(); });
+      if (g) {
+        $('exit-title').onclick = () => { this.closePanel(); this.onExit(); };
+        $('rename-btn').onclick = () => { this.closePanel(); this.openRename(g); };
+      }
+      $('show-howto').onclick = () => { this.closePanel(); this.showHowTo(true); };
+    }
+  }
+
+  confirm(text) {
+    return new Promise(res => {
+      $('confirm-text').textContent = text; $('confirm').hidden = false;
+      const done = v => { $('confirm').hidden = true; res(v); };
+      $('confirm-yes').onclick = () => done(true); $('confirm-no').onclick = () => done(false);
+    });
+  }
+}
+
+export { T };
