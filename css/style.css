@@ -289,3 +289,9 @@ body:not(.touch) #bFull { display: none; }
 #keysHud div { flex: none; width: 74px; height: 50px; box-sizing: border-box; padding: 2px 1px 1px; border-width: 2px; display: flex; flex-direction: column; align-items: center; font-size: 11px; line-height: 1.1; text-align: center; }
 #keysHud kbd { margin: 0 0 1px; padding: 0 5px; border-width: 1px; font-size: 11px; line-height: 14px; flex: none; } #keysHud span { flex: 1; display: flex; align-items: center; max-width: 100%; }
 @media (max-width: 660px) { #keysHud { flex-wrap: wrap; } }
+
+/* the title: a narrow menu at the left, the rest is behind Battles and More */
+#title .menu { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; width: min(340px, 88vw); max-width: none; } #title .menu button { margin: 0; width: 100%; min-width: 0; font-size: 17px; padding: 7px 8px; white-space: nowrap; }
+#title .menu #bStart { grid-column: 1 / -1; font-size: 25px; padding: 9px; } #title .menu :is(#bFruits, #bNight, #bMenuBack, #bTest, #bHard) { grid-column: 1 / -1; } #title .menu [hidden], #title .keys[hidden] { display: none; }
+#title .menu[data-open=main] > :not([data-g=main]), #title .menu[data-open=fight] > :not([data-g=fight], [data-g=back]), #title .menu[data-open=more] > :is([data-g=main], [data-g=fight]) { display: none; } #title #bMenuBack { order: 9; background: var(--ink); color: var(--paper); }
+@media (max-height: 460px) { #title .menu { grid-template-columns: repeat(3, 1fr); gap: 6px; width: min(320px, 62vw); } #title .menu button { font-size: 13px; padding: 4px 3px; } #title #crewN { padding: 0 5px; } #title .menu #bStart { font-size: 18px; padding: 5px; } #title .menu :is(#bFruits, #bNight, #bHard, #bTest) { grid-column: span 2; } }

@@ -17,23 +17,27 @@
 
   <section id="title">
     <h1><span>Crown</span><span>Tide</span></h1>
-    <div class="menu">
-      <button id="bStart" class="big">Set sail</button>
-      <button id="bFruits"><span id="myFruit">Roll your fruit</span></button>
-      <button id="bStory">World map</button>
+    <div class="menu" data-open="main">
+      <button id="bStart" class="big" data-g="main">Set sail</button>
+      <button id="bFruits" data-g="main"><span id="myFruit">Roll your fruit</span></button>
+      <button id="bFriend" data-g="main">With friends</button>
+      <button id="bCrew" data-g="main">Crew <span id="crewN">0</span></button>
+      <button id="bShop" data-g="main">Shop <span class="coin purse">0</span></button>
+      <button id="bStory" data-g="main">World map</button>
+      <button id="bBattles" data-g="main" hidden>Battles</button>
+      <button id="bMore" data-g="main">More</button>
+      <button id="bCup" data-g="fight" hidden>Tournament</button>
+      <button id="bEndless" data-g="fight" hidden>Endless</button>
+      <button id="bNight" data-g="fight" hidden>Night of the Knights</button>
       <button id="bWill" hidden>Will</button>
-      <button id="bCrew">Crew <span id="crewN">0</span></button>
       <button id="bWanted" hidden>Wanted</button>
-      <button id="bCup" hidden>Tournament</button>
-      <button id="bEndless" hidden>Endless</button>
-      <button id="bNight" hidden>Night of the Knights</button>
-      <button id="bFriend">With friends</button>
-      <button id="bShop">Shop <span class="coin purse">0</span></button>
-      <button id="bFull" hidden>Full screen</button><button id="bHard">Difficulty: Normal</button>
-      <button id="bNew" hidden>New game</button>
+      <button id="bHard">Difficulty: Normal</button>
+      <button class="bMute">Sound: on</button>
       <button id="bLearn">Tutorial</button>
       <button id="bHelp">How to play</button>
-      <button class="bMute">Sound: on</button>
+      <button id="bFull" hidden>Full screen</button>
+      <button id="bNew" hidden>New game</button>
+      <button id="bMenuBack" data-g="back">Back</button>
     </div>
     <p id="best"></p>
     <p class="keys">Move <kbd>W A S D</kbd> Fight <kbd>J</kbd> or click &nbsp;Dash <kbd>Space</kbd> Fruit powers <kbd>E</kbd><kbd>R</kbd> Awakening <kbd>F</kbd> Will <kbd>C</kbd> Ultimate <kbd>Q</kbd></p>
