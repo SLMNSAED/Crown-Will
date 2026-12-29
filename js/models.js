@@ -124,11 +124,11 @@ const unpack = async b => new Uint8Array(b, 0, 2)[0] === 0x1f ? new Response(new
 export async function loadModels(progress = () => {}, small = matchMedia('(pointer: coarse)').matches, weak = false) {
   lite = weak; let n = 0; const paint = loadDetail(small ? 256 : 512).catch(() => {});      // without the picture the game still works, only smoother
   const load = async f => {                                // the claude.ai artifact holds the same models as base64 in .glb.json, because public visitors there get no .glb files
-    const r = await fetch(`assets/models/${f}.glb`).catch(() => null), b = r?.ok ? await unpack(await r.arrayBuffer()) : null; if (b && new DataView(b).getUint32(0, true) === 0x46546c67) return progress(++n / 12), parse(b);
-    const j = await fetch(`assets/models/${f}.glb.json`); if (!j.ok) throw new Error(`${f}.glb: ${j.status}`); const s = atob((await j.json())[0]), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); const b2 = await unpack(u.buffer); progress(++n / 12); return parse(b2);
+    const r = await fetch(`assets/models/${f}.glb`).catch(() => null), b = r?.ok ? await unpack(await r.arrayBuffer()) : null; if (b && new DataView(b).getUint32(0, true) === 0x46546c67) return progress(++n / 13), parse(b);
+    const j = await fetch(`assets/models/${f}.glb.json`); if (!j.ok) throw new Error(`${f}.glb: ${j.status}`); const s = atob((await j.json())[0]), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); const b2 = await unpack(u.buffer); progress(++n / 13); return parse(b2);
   };
-  const [chars, crew, foes, hands, props, isles, life, areas, power, extra, halo, steel] = await Promise.all(['chars', 'crew', 'foes', 'hands', 'props', 'isles', 'life', 'areas', 'power', 'extra', 'halo', 'steel'].map(load));
-  for (const file of [props, isles, life, areas, hands, power, extra, halo, steel]) for (const nd of file.json.nodes) if (nd.mesh != null) LATER[nd.name] = () => merge(file, [{ mesh: nd.mesh, offset: new THREE.Vector3() }], false, /straw|sun|star|bolt/.test(nd.name));      // yellow, but not gold
+  const [chars, crew, foes, hands, props, isles, life, areas, power, extra, halo, steel, gifts] = await Promise.all(['chars', 'crew', 'foes', 'hands', 'props', 'isles', 'life', 'areas', 'power', 'extra', 'halo', 'steel', 'gifts'].map(load));
+  for (const file of [props, isles, life, areas, hands, power, extra, halo, steel, gifts]) for (const nd of file.json.nodes) if (nd.mesh != null) LATER[nd.name] = () => merge(file, [{ mesh: nd.mesh, offset: new THREE.Vector3() }], false, /straw|sun|star|bolt/.test(nd.name));      // yellow, but not gold
   for (const file of [chars, crew, foes, hands, extra, halo]) rigs(file); await paint;
 }
 function rigs(chars) {
@@ -148,10 +148,11 @@ function rigs(chars) {
 }
 
 const edgeOf = g => { let e = g.userData.edge; if (!e) { e = g.userData.edge = new THREE.BufferGeometry(); for (const k in g.attributes) if (k !== 'duv' && k !== 'lay') e.setAttribute(k, g.attributes[k]); e.setIndex(g.index); e.boundingSphere = g.boundingSphere; e.setDrawRange(0, g.userData.solid); } return e; };      // the same points without the flat parts
+export const SKINS = {};                                      // models with a skin of their own, by the first two letters of the name: name => [material, line or null] (js/slime.js)
 export function makeStatic(name, { world = false, outline = true, shadow = true } = {}) {
-  const g = new THREE.Group(), m = new THREE.Mesh(geoOf(name), world ? worldToon : propToon); g.userData.n = name;
+  const own = SKINS[name.slice(0, 2)]?.(name), g = new THREE.Group(), m = new THREE.Mesh(geoOf(name), own ? own[0] : world ? worldToon : propToon); g.userData.n = name;
   m.castShadow = shadow; m.receiveShadow = shadow; g.add(m);
-  if (outline) g.add(new THREE.Mesh(geoOf(name), world ? worldLine : propLine));
+  if (outline && (!own || own[1])) g.add(new THREE.Mesh(geoOf(name), own ? own[1] : world ? worldLine : propLine));
   return g;
 }
 

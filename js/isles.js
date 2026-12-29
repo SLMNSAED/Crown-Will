@@ -32,7 +32,7 @@ export const FORMS = {
   raiko: { name: 'Raiko, Living Thunder', cry: 'I AM THE STORM!', color: '#9fe0ff', scale: 1.22, moves: ['nova', 'hunt', 'beam', 'leap'] },
   talon: { name: 'Talon, the Great Owl', cry: 'NOW I HUNT.', color: '#ffb400', scale: 1.22, moves: ['flurry', 'leap', 'whirl', 'flurry'] },
   mortessa: { name: 'Mortessa of a Hundred Shadows', cry: 'EVERY SHADOW IS MINE!', color: '#a8ffd0', scale: 1.4, moves: ['pool', 'nova', 'volley', 'leap'] },
-  warden: { name: 'Grimlock, the Poison Demon', cry: 'BREATHE IN DEEPLY!', color: '#d86aff', scale: 1.24, moves: ['pool', 'breath', 'leap', 'pool'] },
+  warden: { name: 'Grimlock, the Poison Demon', cry: 'BREATHE IN DEEPLY!', color: '#d86aff', scale: 1.24, moves: ['hydra', 'claws', 'breath', 'pool', 'leap'] },
   aurel: { name: 'Aurel, the Golden Giant', cry: 'KNEEL BEFORE THE CROWN!', color: '#ffe070', scale: 1.5, moves: ['nova', 'beam', 'leap', 'nova'] },
   kragg: { name: 'Kragg, Deep Rage', cry: 'MORE! GIVE ME MORE!', color: '#ff6a5a', scale: 1.25, moves: ['flurry', 'whirl', 'charge', 'nova'] },
   volkar: { name: 'Volkar, the Fire Dragon', cry: 'I WILL MELT THIS ROCK!', color: '#ff8a2b', scale: 1.28, moves: ['breath', 'pool', 'hunt', 'leap'] },

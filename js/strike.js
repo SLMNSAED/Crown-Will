@@ -3,7 +3,7 @@
 import * as THREE from './vendor/three.module.min.js';
 import { stage } from './world.js';
 import { animate } from './anim.js';
-import { blow, power, mate, will } from './clips.js';
+import { blow, power, mate, will, art } from './clips.js';
 
 const rnd = (a, b) => a + Math.random() * (b - a), clamp = (v, a, b) => Math.max(a, Math.min(b, v)), TAU = Math.PI * 2, MID = .95;      // MID = height of the middle of a body, everything turns around it
 // how a light enemy flies when a fruit hits: up = speed upwards, g = gravity, turn = somersaults, twist = turns around itself, rest = bounce, side = whirled aside, flat = pressed flat, buzz = trembles
@@ -12,14 +12,16 @@ const HOW = {
   bomb: { up: 6.6, g: 21, turn: 12, rest: .4 }, flame: { up: 4.8, g: 19, turn: 9, rest: .3 }, ice: { up: 3.4, g: 24, turn: 3, rest: .12, buzz: .05 }, light: { up: 2.8, g: 20, turn: -3, twist: 6, rest: .2, fast: 1.3 },
   gravity: { up: 2.6, g: 36, turn: 0, rest: .05, flat: 9 }, storm: { up: 4.4, g: 20, turn: 2, rest: .3, buzz: .16 }, shadow: { up: 4.4, g: 17, turn: -7, twist: 7, rest: .1 }, soul: { up: 4, g: 11, turn: 1.5, twist: 2, rest: .1 },
   magma: { up: 6, g: 23, turn: 7, rest: .35 }, phoenix: { up: 5.6, g: 15, turn: 5, twist: 4, rest: .2 }, beast: { up: 7, g: 23, turn: 13, rest: .35 }, quake: { up: 6, g: 27, turn: 3, rest: .55, buzz: .07 }, dragon: { up: 4.8, g: 18, turn: 8, twist: 4, rest: .3 }, rubber: { up: 5, g: 21, turn: 5, rest: .78, flat: 5 },
-  thunder: { up: 5.6, g: 19, turn: 6, twist: 5, rest: .3, buzz: .14 }, scalpel: { up: 4.2, g: 10, turn: 2.5, twist: 9, rest: .12 }, magnet: { up: 5, g: 27, turn: 10, rest: .2, side: 2, buzz: .1 }, life: { up: 5.4, g: 18, turn: 6, twist: 5, rest: .45 },
+  thread: { up: 5.4, g: 12, turn: 2, twist: 8, rest: .1, buzz: .08 }, dough: { up: 5, g: 22, turn: 5, rest: .6, flat: 7 }, paw: { up: 5.4, g: 13, turn: 9, rest: .55, fast: 1.25 }, barrier: { up: 3.8, g: 22, turn: 4, rest: .4, flat: 5 }, smoke: { up: 4.6, g: 10, turn: 2, twist: 6, rest: .1, side: 2 }, blade: { up: 4.4, g: 20, turn: 3, twist: 12, rest: .25 }, mirror: { up: 4, g: 19, turn: -4, twist: 9, rest: .25 }, clock: { up: 4.2, g: 13, turn: 1, twist: 5, rest: .1 }, fox: { up: 5.2, g: 15, turn: 7, twist: 6, rest: .25 },
+  venom: { up: 3.4, g: 24, turn: 2.5, twist: 2, rest: .05 }, thunder: { up: 5.6, g: 19, turn: 6, twist: 5, rest: .3, buzz: .14 }, scalpel: { up: 4.2, g: 10, turn: 2.5, twist: 9, rest: .12 }, magnet: { up: 5, g: 27, turn: 10, rest: .2, side: 2, buzz: .1 }, life: { up: 5.4, g: 18, turn: 6, twist: 5, rest: .45 },
 }, PLAIN = { up: 4.6, g: 21, turn: 6, rest: .3 };
 // the pieces: shape, colours, gravity, bounce
 const BITS = {
   tide: ['drop', ['#9be4ff', '#2aa8f0', '#ffffff'], 17, .12], vine: ['leaf', ['#4fc25a', '#2f8f46', '#7ed07a'], 6, .1], bloom: ['leaf', ['#ff8fc8', '#ffd9ec', '#ff6fb0'], 5, .1], sand: ['rock', ['#e0b868', '#f3dc9c', '#c9a468'], 21, .2], bomb: ['cube', ['#5a5566', '#ff8a3a', '#ffd23c'], 22, .45], flame: ['shard', ['#ff6a2b', '#ffd23c', '#ff8a2b'], 9, .2],
   ice: ['shard', ['#9beaff', '#ffffff', '#5fd4f5'], 22, .35], light: ['shard', ['#ffe14a', '#fff6c0', '#ffffff'], 12, .5], gravity: ['rock', ['#7a4fd8', '#4a3a78', '#b48cff'], 32, .05], storm: ['shard', ['#c9a8ff', '#fff27a', '#8a5cff'], 16, .55], shadow: ['cube', ['#3a2a6e', '#1a1030', '#8a5cff'], 13, .1], soul: ['leaf', ['#7ff0c8', '#bff5dd', '#2fbf94'], 4, .1],
   magma: ['rock', ['#ff5a1f', '#5a3a3a', '#ffb52e'], 24, .3], phoenix: ['leaf', ['#3f9cff', '#7fe0ff', '#ffffff'], 5, .1], beast: ['rock', ['#a8683a', '#c98d52', '#7a5230'], 23, .3], quake: ['rock', ['#e8c04a', '#b8a888', '#8a7a68'], 25, .35], dragon: ['shard', ['#e8364a', '#ff8a2b', '#ffd23c'], 11, .25], rubber: ['drop', ['#ff8ad8', '#b4388f', '#ffd9ec'], 20, .8],
-  thunder: ['shard', ['#5a6bff', '#bfe6ff', '#1b1a4a'], 15, .5], scalpel: ['cube', ['#38d6d0', '#c9f8ff', '#ffffff'], 7, .3], magnet: ['cube', ['#8f9bb0', '#b0623a', '#e0b04a'], 27, .4], life: ['leaf', ['#ff6fa5', '#ffc531', '#ff8a1f'], 6, .2],
+  thread: ['leaf', ['#ffffff', '#e86aa8', '#ffd0e6'], 5, .1], dough: ['drop', ['#f0cfa0', '#d9a066', '#fff0d8'], 20, .15], paw: ['drop', ['#ffb8cc', '#ffffff', '#ff8fb0'], 9, .6], barrier: ['shard', ['#8ff5c8', '#2fc98a', '#e0fff2'], 18, .45], smoke: ['leaf', ['#c8d0da', '#8f9bab', '#eef2f6'], 2, .1], blade: ['shard', ['#c9d4ee', '#ffffff', '#8a9cc0'], 23, .5], mirror: ['shard', ['#d8f4ff', '#7fc8e8', '#ffffff'], 21, .4], clock: ['cube', ['#ffe08a', '#d8a030', '#8a5a1a'], 20, .5], fox: ['shard', ['#a8c8ff', '#6a6bff', '#e8e4ff'], 7, .2],
+  venom: ['drop', ['#a832e0', '#d9a0ff', '#5a169a'], 21, .08], thunder: ['shard', ['#5a6bff', '#bfe6ff', '#1b1a4a'], 15, .5], scalpel: ['cube', ['#38d6d0', '#c9f8ff', '#ffffff'], 7, .3], magnet: ['cube', ['#8f9bb0', '#b0623a', '#e0b04a'], 27, .4], life: ['leaf', ['#ff6fa5', '#ffc531', '#ff8a1f'], 6, .2],
 }, ALIAS = { basil: 'flame', sable: 'flame', tuft: 'beast', boro: 'tide', rowan: 'tide', brann: 'thunder', mira: 'storm', gantry: 'quake', rusta: 'quake', hero: 'rubber', pip: 'bomb', vesna: 'bloom', calavo: 'soul' }, howOf = id => HOW[ALIAS[id] || id] || PLAIN, bitsOf = id => BITS[ALIAS[id] || id] || STEEL, STEEL = ['shard', ['#ffffff', '#ffe9b0', '#c9ced8'], 20, .4];
 
 export function makeStrike({ G, fx, play, scene, me, low, color, onDeck, ghost }) {
@@ -71,7 +73,7 @@ export function makeStrike({ G, fx, play, scene, me, low, color, onDeck, ghost }
   return {
     blow(h, style, step, end, C, rate) { start(h, blow(me(), style, step, end), [C.hit / rate, C.time / rate]); },
     power(h, style, key) { start(h, power(me(), style, key)); },
-    stop, bits, how(o) { over = o; }, get over() { return over; }, will(h, key) { start(h, will(key)); },
+    stop, bits, how(o) { over = o; }, get over() { return over; }, will(h, key) { start(h, will(key)); }, art(h, key) { start(h, art(key)); },
     // the crew: key = hit, s, t, h or u; at = the moment of the hit and the end for normal blows
     mate(m, key, n, at) { start(m, mate(m.id, key, n), at); },
     size(m, s, dt) {                                       // how big a mate is, with stretch and squash

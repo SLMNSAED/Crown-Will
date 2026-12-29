@@ -27,6 +27,15 @@ export const BLADES = {
   cross: { name: 'Cross of Midnight', grade: 'crown', cls: 'black', kind: 'Greatsword', at: 21, cost: 2800, dmg: 1.24, reach: 1.12, rate: .94, armour: 1.6, text: 'As tall as a man, black as the hour it is named after.' },
   dawn: { name: 'Dawn Ace', grade: 'crown', kind: 'Royal sabre', at: 22, cost: 3000, dmg: 1.20, rate: 1.06, text: 'The sword of a king who laughed. Warm in the hand.' },
 };
+// the attacks on Z and X: every family of blades has its own two (js/arts.js). cd = seconds until it is ready again
+export const ARTS = {
+  cutlass: { Z: { name: 'Boarding Rush', cd: 6, text: 'three cuts in a wild run' }, X: { name: 'Crossed Tides', cd: 9, text: 'two crossed waves fly out of your blade' } },
+  katana: { Z: { name: 'Silent Draw', cd: 7, text: 'one step through everybody, and the cut opens a moment later' }, X: { name: 'Nine Winds', cd: 10, text: 'a whirl that pulls enemies in and throws them up' } },
+  needle: { Z: { name: 'Rain of Needles', cd: 6, text: 'nine quick thrusts and a strong last one' }, X: { name: 'Sky Needle', cd: 10, text: 'one long thrust through everything' } },
+  heavy: { Z: { name: 'Falling Moon', cd: 8, text: 'a leap that splits the ground' }, X: { name: 'Great Wheel', cd: 10, text: 'three big turns and a heavy blow' } },
+};
+const FAMILY = { 'Cutlass': 'cutlass', 'Royal sabre': 'cutlass', 'Katana': 'katana', 'Great katana': 'katana', 'Rapier': 'needle', 'Cane sword': 'needle', 'Glaive': 'heavy', 'Greatsword': 'heavy', 'Saw blade': 'heavy' };
+export const familyOf = k => FAMILY[BLADES[k]?.kind] || 'katana';
 export const BLACK_AT = 150, FORGED = 1.05;                // so many enemies beaten with Iron Will on the blade, and it stays black for ever: 5% more damage
 const START = { cutlass: 1 };
 // save.blades = which ones are yours, save.blade = the one in your hand, save.steel = enemies beaten with each one

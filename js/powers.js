@@ -7,6 +7,8 @@ import { makeNew } from './newfruits.js';
 import { makeFronts, makeRework } from './rework.js';
 
 import { gloomPowers } from './gloom.js';
+import { venomPowers } from './venom.js';
+import { giftPowers } from './gifts.js';
 
 export function makePowers(K) {
   const { G, play, rnd, hitFoe, area, line, show, hand, stretch, blast, field, later, burn, freeze, heal, nearest, crescentMesh, slam, ray, pillar, breakProp, UI, elOf } = K, { front } = Object.assign(K, makeFronts(K)), TAU = Math.PI * 2, sin = Math.sin, cos = Math.cos;
@@ -134,5 +136,5 @@ export function makePowers(K) {
   };
   const kit = { hold, foes, target, any, finish, grow, fall, orb, shot, cres, smoke, spikes, lava, boom, wings, clone, shake }, NEW = makeNew(K, kit); Object.assign(MOVES, NEW.MOVES); Object.assign(MOVES2, NEW.MOVES2); Object.assign(ULTS, NEW.ULTS, { phoenix: NEW.PHX.ult }); Object.assign(AWAKE, NEW.AWAKE);
   // the older fruits have their E and R in game.js: they are taken along, so that every power goes through the rework
-  for (const k in K.moves) MOVES[k] ||= K.moves[k]; for (const k in K.moves2) MOVES2[k] ||= K.moves2[k]; const P = { MOVES, MOVES2, ULTS, AWAKE, NEW, kit }; P.RE = makeRework(K, kit, P); P.DARK = gloomPowers(K, kit, P); return P;
+  for (const k in K.moves) MOVES[k] ||= K.moves[k]; for (const k in K.moves2) MOVES2[k] ||= K.moves2[k]; const P = { MOVES, MOVES2, ULTS, AWAKE, NEW, kit }; P.RE = makeRework(K, kit, P); P.DARK = gloomPowers(K, kit, P); P.TOX = venomPowers(K, kit, P); P.GIFT = giftPowers(K, kit, P); return P;
 }

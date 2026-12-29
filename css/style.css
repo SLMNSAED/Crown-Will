@@ -280,3 +280,12 @@ body:not(.touch) #bFull { display: none; }
 #types { max-width: 620px; width: 100%; text-align: left; font: 14px/1.3 var(--t); flex: none; } #types summary { cursor: pointer; text-align: center; font: 18px var(--f); color: var(--gold); padding: 6px; } #typeList { list-style: none; padding: 0; margin: 4px 0; display: grid; gap: 6px; } #typeList li { border-left: 7px solid var(--c); background: rgba(255, 255, 255, .08); border-radius: 4px; padding: 6px 9px; } #typeList small { display: block; opacity: .75; }
 @media (max-width: 860px) { #steelList { grid-template-columns: repeat(2, minmax(0, 260px)); } }
 @media (max-height: 460px) { #steelTip { font-size: 12px; } #types { font-size: 12px; } #types summary { font-size: 15px; padding: 3px; } #typeList li { padding: 4px 8px; } }
+
+/* the two attacks of the sword */
+#keysHud :is([data-act=sz], [data-act=sx]), #pads :is(.pZ, .pXX) { background: #4a5a74; color: #fff; } #pads .pZ { right: 284px; bottom: 122px; } #pads .pXX { right: 284px; bottom: 202px; } :is([data-screen=sail], [data-screen=deck]) :is(.pZ, .pXX) { display: none !important; }
+
+/* the powers on a PC: one row of small tiles, the key above its name, so that the fight stays visible */
+#keysBox { bottom: 10px; left: 14px; gap: 6px; } #keysHud { flex-wrap: nowrap; gap: 5px; max-width: calc(100vw - 28px); opacity: .92; }
+#keysHud div { flex: none; width: 74px; height: 50px; box-sizing: border-box; padding: 2px 1px 1px; border-width: 2px; display: flex; flex-direction: column; align-items: center; font-size: 11px; line-height: 1.1; text-align: center; }
+#keysHud kbd { margin: 0 0 1px; padding: 0 5px; border-width: 1px; font-size: 11px; line-height: 14px; flex: none; } #keysHud span { flex: 1; display: flex; align-items: center; max-width: 100%; }
+@media (max-width: 660px) { #keysHud { flex-wrap: wrap; } }
